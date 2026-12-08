@@ -101,14 +101,41 @@ body.playerOpen { overflow: hidden; }
 
 <h1>Audio Language Trainer</h1>
 <section>
-<strong>Облачная синхронизация</strong>
-<div id="cloudStatus" role="status">Подключение...</div>
-<div id="loginPanel">
-<label>Email</label><input id="email" type="email" autocomplete="username" style="width:100%;padding:12px">
-<label>Пароль</label><input id="password" type="password" autocomplete="current-password" style="width:100%;padding:12px">
-<br><br><button onclick="loginCloud()">Войти</button>
+
+<div id="playerHome"></div>
+<div id="playerContent">
+<div id="status">Готов к воспроизведению</div>
+<div id="current">Введите текст и нажмите Play</div>
+
+<div class="controls" id="playerControls">
+  <button id="playerPrev" class="secondary" onclick="previous()">&#9664;&#9664;</button>
+  <button id="playerPlay" onclick="play()">&#9654; Play</button>
+  <button id="playerStop" class="secondary" onclick="stop()">&#9632; Stop</button>
+  <button id="playerNext" class="secondary" onclick="next()">&#9654;&#9654;</button>
 </div>
-<div id="cloudPanel" hidden><br><div class="controls"><button onclick="syncCloud()">Синхронизировать</button><button class="secondary" onclick="logoutCloud()">Выйти</button></div></div>
+</div>
+
+</section>
+
+<section>
+
+<strong>Библиотека уроков</strong>
+
+<label>Название урока</label>
+<input id="lessonName" type="text" placeholder="Например: Каталанский 1">
+
+<br><br>
+<button onclick="saveLesson()">Сохранить урок</button>
+
+<label>Сохранённые уроки</label>
+<select id="library"></select>
+
+<br><br>
+<div class="controls">
+  <button onclick="loadLesson()">Открыть</button>
+  <button class="secondary" onclick="deleteLesson()">Удалить</button>
+</div>
+
 </section>
 
 <section>
@@ -178,41 +205,14 @@ body.playerOpen { overflow: hidden; }
 </section>
 
 <section>
-
-<div id="playerHome"></div>
-<div id="playerContent">
-<div id="status">Готов к воспроизведению</div>
-<div id="current">Введите текст и нажмите Play</div>
-
-<div class="controls" id="playerControls">
-  <button id="playerPrev" class="secondary" onclick="previous()">&#9664;&#9664;</button>
-  <button id="playerPlay" onclick="play()">&#9654; Play</button>
-  <button id="playerStop" class="secondary" onclick="stop()">&#9632; Stop</button>
-  <button id="playerNext" class="secondary" onclick="next()">&#9654;&#9654;</button>
+<strong>Облачная синхронизация</strong>
+<div id="cloudStatus" role="status">Подключение...</div>
+<div id="loginPanel">
+<label>Email</label><input id="email" type="email" autocomplete="username" style="width:100%;padding:12px">
+<label>Пароль</label><input id="password" type="password" autocomplete="current-password" style="width:100%;padding:12px">
+<br><br><button onclick="loginCloud()">Войти</button>
 </div>
-</div>
-
-</section>
-
-<section>
-
-<strong>Библиотека уроков</strong>
-
-<label>Название урока</label>
-<input id="lessonName" type="text" placeholder="Например: Каталанский 1">
-
-<br><br>
-<button onclick="saveLesson()">Сохранить урок</button>
-
-<label>Сохранённые уроки</label>
-<select id="library"></select>
-
-<br><br>
-<div class="controls">
-  <button onclick="loadLesson()">Открыть</button>
-  <button class="secondary" onclick="deleteLesson()">Удалить</button>
-</div>
-
+<div id="cloudPanel" hidden><br><div class="controls"><button onclick="syncCloud()">Синхронизировать</button><button class="secondary" onclick="logoutCloud()">Выйти</button></div></div>
 </section>
 
 </main>
