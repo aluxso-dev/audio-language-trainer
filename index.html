@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#172033">
-<title>Audio Language Trainer</title>
+<title>Audio Language Trainer — Voice 3</title>
 
 <style>
 * { box-sizing: border-box; }
@@ -429,7 +429,7 @@ function speak(token) {
   $("current").textContent = item.text;
   $("current").style.fontSize = item.text.length > 180 ? "clamp(24px, 4vw, 38px)" : item.text.length > 90 ? "clamp(28px, 5vw, 48px)" : "";
   $("status").textContent =
-    "Фраза " + (position + 1) + " из " + groups.length;
+    "Фраза " + (position + 1) + " из " + groups.length + " · " + item.lang;
 
   const speech = new SpeechSynthesisUtterance(item.text);
   speech.lang = item.lang;
@@ -447,11 +447,13 @@ function speak(token) {
     speech.voice = voice;
     speech.lang = voice.lang;
   } else {
-    speech.lang = item.lang;
+    stop();
+    $("status").textContent = "Нет доступного голоса для " + item.lang + ". Проверьте голоса в настройках устройства.";
+    return;
   }
-  // Reset the speech engine between utterances to avoid retaining the previous voice.
-  synth.cancel();
+  // Do not cancel a completed utterance: some engines retain the previous voice after cancel().
   activeSpeech = speech;
+  $("status").textContent += " · " + voice.name;
 
   speech.onend = () => {
     if (!playing || token !== generation || activeSpeech !== speech) return;
@@ -481,7 +483,7 @@ function speak(token) {
 
   timer = setTimeout(() => {
     if (playing && token === generation && activeSpeech === speech) synth.speak(speech);
-  }, 80);
+  }, 150);
 }
 
 function move(direction) {
