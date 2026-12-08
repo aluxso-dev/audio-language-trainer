@@ -71,6 +71,8 @@ button {
 .secondary {
   background: #526078;
 }
+#playerControls button { background: #526078; }
+#playerControls button.active, #playerControls button:active { background: #2563eb; }
 #current {
   font-size: 23px;
   text-align: center;
@@ -171,11 +173,11 @@ button {
 <div id="status">Готов к воспроизведению</div>
 <div id="current">Введите текст и нажмите Play</div>
 
-<div class="controls">
-  <button class="secondary" onclick="previous()">&#9664;&#9664;</button>
-  <button onclick="play()">&#9654; Play</button>
-  <button class="secondary" onclick="stop()">&#9632; Stop</button>
-  <button class="secondary" onclick="next()">&#9654;&#9654;</button>
+<div class="controls" id="playerControls">
+  <button id="playerPrev" class="secondary" onclick="previous()">&#9664;&#9664;</button>
+  <button id="playerPlay" onclick="play()">&#9654; Play</button>
+  <button id="playerStop" class="secondary" onclick="stop()">&#9632; Stop</button>
+  <button id="playerNext" class="secondary" onclick="next()">&#9654;&#9654;</button>
 </div>
 
 </section>
@@ -218,7 +220,7 @@ let signature = "";
 
 const settings = [
   "mode", "language", "phrases", "pause",
-  "after", "repeat", "speed", "loop", "shuffle"
+  "after", "repeat", "speed", "loop", "shuffle", "lessonName"
 ];
 
 function snapshot() {
@@ -323,7 +325,18 @@ function prepare() {
   return true;
 }
 
+let playerFlash = null;
+function playerState(active) {
+  clearTimeout(playerFlash);
+  $("playerControls").querySelectorAll("button").forEach(button => button.classList.toggle("active", button.id === active));
+}
+function flashPlayer(active) {
+  playerState(active);
+  playerFlash = setTimeout(() => playerState(playing ? "playerPlay" : "playerStop"), 350);
+}
+
 function stop() {
+  playerState("playerStop");
   playing = false;
   generation++;
   clearTimeout(timer);
@@ -344,6 +357,7 @@ function play() {
   }
 
   playing = true;
+  playerState("playerPlay");
   generation++;
   speak(generation);
 }
@@ -429,8 +443,8 @@ function move(direction) {
   if (wasPlaying) play();
 }
 
-function previous() { move(-1); }
-function next() { move(1); }
+function previous() { move(-1); flashPlayer("playerPrev"); }
+function next() { move(1); flashPlayer("playerNext"); }
 
 function getLessons() {
   return JSON.parse(localStorage.getItem("trainerLessons") || "[]");
@@ -469,6 +483,9 @@ function saveLesson() {
 
   localStorage.setItem("trainerLessons", JSON.stringify(lessons));
   refreshLibrary();
+  $("library").value = String(index >= 0 ? index : lessons.length - 1);
+  localStorage.setItem("trainerSettings", JSON.stringify(snapshot()));
+  queueSettings();
   queueLesson(lesson);
   alert("Урок сохранён на устройстве.");
 }
@@ -498,6 +515,11 @@ function deleteLesson() {
   queueDelete(removed);
   localStorage.setItem("trainerLessons", JSON.stringify(lessons));
   refreshLibrary();
+  if ($("lessonName").value.trim() === removed) {
+    $("lessonName").value = "";
+    localStorage.setItem("trainerSettings", JSON.stringify(snapshot()));
+    queueSettings();
+  }
 }
 
 const saved = localStorage.getItem("trainerSettings");
@@ -568,7 +590,7 @@ async function syncCloud(){
  const selected=$('library').selectedOptions[0]?.textContent;
  localStorage.setItem('trainerLessons',JSON.stringify(rows)); refreshLibrary();
  for(const option of $('library').options)if(option.textContent===selected)option.selected=true;
- if(prefs && !playing && document.activeElement!==$('phrases')){restore(prefs.data);localStorage.setItem('trainerSettings',JSON.stringify(snapshot()));}
+ if(prefs && !playing && document.activeElement!==$('phrases') && document.activeElement!==$('lessonName')){restore(prefs.data);localStorage.setItem('trainerSettings',JSON.stringify(snapshot()));}
  }
  statusCloud(pending().length?'Есть изменения для отправки':'Синхронизировано '+new Date().toLocaleTimeString());
  }catch(e){statusCloud('Ошибка синхронизации: '+e.message+' — локальные данные сохранены.');}
