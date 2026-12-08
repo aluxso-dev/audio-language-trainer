@@ -1,0 +1,498 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#172033">
+<title>Audio Language Trainer</title>
+
+<style>
+* { box-sizing: border-box; }
+body {
+  font-family: -apple-system, Arial, sans-serif;
+  background: #f1f3f7;
+  color: #172033;
+  margin: 0;
+  padding: 16px;
+}
+main {
+  max-width: 600px;
+  margin: auto;
+}
+h1 {
+  font-size: 24px;
+  text-align: center;
+}
+section {
+  background: white;
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 14px;
+}
+label {
+  display: block;
+  margin: 14px 0 6px;
+}
+textarea, select, input, button {
+  font-size: 16px;
+}
+textarea, select, input[type="text"] {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #ccd1da;
+  border-radius: 8px;
+  background: white;
+}
+textarea {
+  min-height: 180px;
+  resize: vertical;
+}
+input[type="range"] {
+  width: 100%;
+  accent-color: #2563eb;
+}
+button {
+  background: #2563eb;
+  color: white;
+  border: 0;
+  border-radius: 10px;
+  padding: 14px;
+  cursor: pointer;
+}
+.controls {
+  display: flex;
+  gap: 8px;
+}
+.controls button {
+  flex: 1;
+}
+.secondary {
+  background: #526078;
+}
+#current {
+  font-size: 23px;
+  text-align: center;
+  min-height: 70px;
+  overflow-wrap: anywhere;
+}
+#status {
+  text-align: center;
+  color: #667085;
+  margin: 12px;
+}
+</style>
+</head>
+
+<body>
+<main>
+
+<h1>Audio Language Trainer</h1>
+
+<section>
+
+<label>Режим обучения</label>
+<select id="mode">
+  <option value="mono">Один язык</option>
+  <option value="bi">Русский + иностранный</option>
+</select>
+
+<label>Изучаемый язык</label>
+<select id="language">
+  <option value="ca-ES">Каталанский</option>
+  <option value="es-ES">Испанский</option>
+  <option value="en-GB">Английский</option>
+  <option value="fr-FR">Французский</option>
+  <option value="de-DE">Немецкий</option>
+  <option value="it-IT">Итальянский</option>
+  <option value="ru-RU">Русский</option>
+</select>
+
+<label>Текст урока — каждая фраза с новой строки</label>
+<textarea id="phrases" placeholder="Введите текст..."></textarea>
+
+</section>
+
+<section>
+
+<strong>Настройки воспроизведения</strong>
+
+<label>
+  <span id="pauseLabel">Пауза между фразами</span>:
+  <b id="pauseValue">5</b> сек.
+</label>
+<input id="pause" type="range" min="0" max="60" value="5">
+
+<div id="translationSettings">
+<label>
+  Пауза после перевода:
+  <b id="afterValue">3</b> сек.
+</label>
+<input id="after" type="range" min="0" max="60" value="3">
+</div>
+
+<label>
+  Повторений иностранной фразы:
+  <b id="repeatValue">2</b>
+</label>
+<input id="repeat" type="range" min="1" max="10" value="2">
+
+<label>
+  Скорость речи:
+  <b id="speedValue">0.8</b>
+</label>
+<input id="speed" type="range" min="0.5" max="1.5" step="0.1" value="0.8">
+
+<label>
+  <input id="loop" type="checkbox" checked>
+  Повторять весь урок
+</label>
+
+<label>
+  <input id="shuffle" type="checkbox">
+  Случайный порядок
+</label>
+
+</section>
+
+<section>
+
+<div id="status">Готов к воспроизведению</div>
+<div id="current">Введите текст и нажмите Play</div>
+
+<div class="controls">
+  <button class="secondary" onclick="previous()">&#9664;&#9664;</button>
+  <button onclick="play()">&#9654; Play</button>
+  <button class="secondary" onclick="stop()">&#9632; Stop</button>
+  <button class="secondary" onclick="next()">&#9654;&#9654;</button>
+</div>
+
+</section>
+
+<section>
+
+<strong>Библиотека уроков</strong>
+
+<label>Название урока</label>
+<input id="lessonName" type="text" placeholder="Например: Каталанский 1">
+
+<br><br>
+<button onclick="saveLesson()">Сохранить урок</button>
+
+<label>Сохранённые уроки</label>
+<select id="library"></select>
+
+<br><br>
+<div class="controls">
+  <button onclick="loadLesson()">Открыть</button>
+  <button class="secondary" onclick="deleteLesson()">Удалить</button>
+</div>
+
+</section>
+
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const synth = window.speechSynthesis;
+
+let playing = false;
+let generation = 0;
+let timer = null;
+let groups = [];
+let position = 0;
+let step = 0;
+let signature = "";
+
+const settings = [
+  "mode", "language", "phrases", "pause",
+  "after", "repeat", "speed", "loop", "shuffle"
+];
+
+function snapshot() {
+  const data = {};
+  settings.forEach(id => {
+    data[id] = $(id).type === "checkbox"
+      ? $(id).checked : $(id).value;
+  });
+  return data;
+}
+
+function restore(data) {
+  settings.forEach(id => {
+    if (!(id in data)) return;
+    if ($(id).type === "checkbox") {
+      $(id).checked = data[id];
+    } else {
+      $(id).value = data[id];
+    }
+  });
+  updateUI();
+}
+
+function updateUI() {
+  ["pause", "after", "repeat", "speed"].forEach(id => {
+    $(id + "Value").textContent = $(id).value;
+  });
+
+  const bi = $("mode").value === "bi";
+
+  $("translationSettings").hidden = !bi;
+  $("pauseLabel").textContent = bi
+    ? "Пауза перед переводом"
+    : "Пауза между фразами";
+}
+
+settings.forEach(id => {
+  $(id).addEventListener("input", () => {
+    updateUI();
+    localStorage.setItem("trainerSettings", JSON.stringify(snapshot()));
+  });
+});
+
+function shuffleArray(array) {
+  for (let i = array.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [array[i], array[j]] = [array[j], array[i]];
+  }
+}
+
+function prepare() {
+  const lines = $("phrases").value
+    .split(/\r?\n/)
+    .map(x => x.trim())
+    .filter(Boolean);
+
+  if (!lines.length) {
+    alert("Введите текст урока.");
+    return false;
+  }
+
+  const bi = $("mode").value === "bi";
+  const lang = $("language").value;
+  const repeats = Number($("repeat").value);
+
+  if (bi && lines.length % 2 !== 0) {
+    alert("В режиме двух языков нужны пары: русская фраза, затем иностранная.");
+    return false;
+  }
+
+  groups = [];
+
+  for (let i = 0; i < lines.length; i += bi ? 2 : 1) {
+    const group = [];
+
+    if (bi) {
+      group.push({
+        text: lines[i],
+        lang: "ru-RU",
+        pause: Number($("pause").value)
+      });
+    }
+
+    for (let r = 0; r < repeats; r++) {
+      group.push({
+        text: lines[i + (bi ? 1 : 0)],
+        lang: lang,
+        pause: Number($(bi ? "after" : "pause").value)
+      });
+    }
+
+    groups.push(group);
+  }
+
+  if ($("shuffle").checked) shuffleArray(groups);
+
+  position = 0;
+  step = 0;
+  signature = JSON.stringify(snapshot());
+
+  return true;
+}
+
+function stop() {
+  playing = false;
+  generation++;
+  clearTimeout(timer);
+  if (synth) synth.cancel();
+  $("status").textContent = "Остановлено";
+}
+
+function play() {
+  if (playing) return;
+
+  if (!synth) {
+    alert("Этот браузер не поддерживает озвучивание.");
+    return;
+  }
+
+  if (!groups.length || signature !== JSON.stringify(snapshot())) {
+    if (!prepare()) return;
+  }
+
+  playing = true;
+  generation++;
+  speak(generation);
+}
+
+function speak(token) {
+  if (!playing || token !== generation) return;
+
+  if (position >= groups.length) {
+    if ($("loop").checked) {
+      position = 0;
+      step = 0;
+      if ($("shuffle").checked) shuffleArray(groups);
+    } else {
+      stop();
+      position = 0;
+      step = 0;
+      $("status").textContent = "Урок завершён";
+      return;
+    }
+  }
+
+  const item = groups[position][step];
+
+  $("current").textContent = item.text;
+  $("status").textContent =
+    "Фраза " + (position + 1) + " из " + groups.length;
+
+  const speech = new SpeechSynthesisUtterance(item.text);
+  speech.lang = item.lang;
+  speech.rate = Number($("speed").value);
+
+  const voices = synth.getVoices();
+
+  const voice = voices.find(v => v.lang === item.lang)
+    || voices.find(v => v.lang.split("-")[0] === item.lang.split("-")[0]);
+
+  if (voice) speech.voice = voice;
+
+  speech.onend = () => {
+    if (!playing || token !== generation) return;
+
+    $("status").textContent = "Пауза: " + item.pause + " сек.";
+
+    timer = setTimeout(() => {
+      if (!playing || token !== generation) return;
+
+      step++;
+
+      if (step >= groups[position].length) {
+        step = 0;
+        position++;
+      }
+
+      speak(token);
+    }, item.pause * 1000);
+  };
+
+  speech.onerror = event => {
+    if (token !== generation) return;
+    stop();
+    $("status").textContent = "Ошибка озвучивания: " + event.error;
+  };
+
+  synth.speak(speech);
+}
+
+function move(direction) {
+  const wasPlaying = playing;
+  stop();
+
+  if (!groups.length || signature !== JSON.stringify(snapshot())) {
+    if (!prepare()) return;
+  }
+
+  position = Math.max(0,
+    Math.min(groups.length - 1, position + direction));
+
+  step = 0;
+  $("current").textContent = groups[position][0].text;
+  $("status").textContent =
+    "Фраза " + (position + 1) + " из " + groups.length;
+
+  if (wasPlaying) play();
+}
+
+function previous() { move(-1); }
+function next() { move(1); }
+
+function getLessons() {
+  return JSON.parse(localStorage.getItem("trainerLessons") || "[]");
+}
+
+function refreshLibrary() {
+  $("library").replaceChildren();
+
+  getLessons().forEach((lesson, index) => {
+    const option = document.createElement("option");
+    option.value = index;
+    option.textContent = lesson.name;
+    $("library").appendChild(option);
+  });
+}
+
+function saveLesson() {
+  const name = $("lessonName").value.trim();
+
+  if (!name || !$("phrases").value.trim()) {
+    alert("Введите название и текст урока.");
+    return;
+  }
+
+  const lessons = getLessons();
+  const index = lessons.findIndex(x => x.name === name);
+
+  const lesson = { name, data: snapshot() };
+
+  if (index >= 0) {
+    if (!confirm("Заменить существующий урок?")) return;
+    lessons[index] = lesson;
+  } else {
+    lessons.push(lesson);
+  }
+
+  localStorage.setItem("trainerLessons", JSON.stringify(lessons));
+  refreshLibrary();
+  alert("Урок сохранён.");
+}
+
+function loadLesson() {
+  const lesson = getLessons()[$("library").value];
+  if (!lesson) return;
+
+  stop();
+  groups = [];
+  restore(lesson.data);
+  $("lessonName").value = lesson.name;
+
+  localStorage.setItem("trainerSettings", JSON.stringify(snapshot()));
+}
+
+function deleteLesson() {
+  const lessons = getLessons();
+  const index = Number($("library").value);
+
+  if (!lessons[index]) return;
+  if (!confirm("Удалить урок?")) return;
+
+  lessons.splice(index, 1);
+  localStorage.setItem("trainerLessons", JSON.stringify(lessons));
+  refreshLibrary();
+}
+
+const saved = localStorage.getItem("trainerSettings");
+
+if (saved) restore(JSON.parse(saved));
+
+updateUI();
+refreshLibrary();
+
+if (synth) synth.getVoices();
+</script>
+
+</body>
+</html>
