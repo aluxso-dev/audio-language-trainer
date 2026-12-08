@@ -84,6 +84,15 @@ button {
   color: #667085;
   margin: 12px;
 }
+
+#playerScreen[hidden] { display: none; }
+#playerScreen { position: fixed; inset: 0; z-index: 100; background: white; margin: 0; border-radius: 0; display: flex; flex-direction: column; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
+#playerScreen .screenHeader { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#playerScreen #playerContent { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+#playerScreen #current { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; justify-content: safe center; font-size: clamp(30px, 7vw, 64px); padding: 16px 0; }
+#playerScreen #playerControls { width: 100%; max-width: 650px; margin: 0 auto; }
+#playerScreen #playerControls button { padding: 14px 5px; }
+body.playerOpen { overflow: hidden; }
 </style>
 </head>
 
@@ -170,6 +179,8 @@ button {
 
 <section>
 
+<div id="playerHome"></div>
+<div id="playerContent">
 <div id="status">Готов к воспроизведению</div>
 <div id="current">Введите текст и нажмите Play</div>
 
@@ -178,6 +189,7 @@ button {
   <button id="playerPlay" onclick="play()">&#9654; Play</button>
   <button id="playerStop" class="secondary" onclick="stop()">&#9632; Stop</button>
   <button id="playerNext" class="secondary" onclick="next()">&#9654;&#9654;</button>
+</div>
 </div>
 
 </section>
@@ -204,6 +216,9 @@ button {
 </section>
 
 </main>
+<section id="playerScreen" hidden aria-label="Режим воспроизведения">
+<div class="screenHeader"><strong id="screenLesson"></strong><button class="secondary" onclick="closePlayerScreen()" aria-label="Закрыть">✕</button></div>
+</section>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -325,6 +340,35 @@ function prepare() {
   return true;
 }
 
+let wakeLock = null;
+async function keepScreenAwake() {
+  if (!playing || document.hidden || !navigator.wakeLock || wakeLock) return;
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    if (!playing || $('playerScreen').hidden) { await lock.release(); return; }
+    wakeLock = lock;
+    lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+  } catch (_) {}
+}
+function releaseScreenLock() { const lock = wakeLock; wakeLock = null; if (lock) lock.release().catch(() => {}); }
+function openPlayerScreen() {
+  $('screenLesson').textContent = $('lessonName').value.trim() || 'Урок';
+  $('playerScreen').append($('playerContent'));
+  $('playerScreen').hidden = false;
+  document.querySelector('main').inert = true;
+  document.body.classList.add('playerOpen');
+  keepScreenAwake();
+}
+function closePlayerScreen() {
+  stop();
+  $('playerHome').after($('playerContent'));
+  $('current').style.fontSize = ''; 
+  $('playerScreen').hidden = true;
+  document.querySelector('main').inert = false;
+  document.body.classList.remove('playerOpen');
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('playerScreen').hidden) keepScreenAwake(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('playerScreen').hidden) closePlayerScreen(); });
 let playerFlash = null;
 function playerState(active) {
   clearTimeout(playerFlash);
@@ -338,6 +382,7 @@ function flashPlayer(active) {
 function stop() {
   playerState("playerStop");
   playing = false;
+  releaseScreenLock();
   generation++;
   clearTimeout(timer);
   if (synth) synth.cancel();
@@ -357,6 +402,7 @@ function play() {
   }
 
   playing = true;
+  openPlayerScreen();
   playerState("playerPlay");
   generation++;
   speak(generation);
@@ -382,6 +428,7 @@ function speak(token) {
   const item = groups[position][step];
 
   $("current").textContent = item.text;
+  $("current").style.fontSize = item.text.length > 180 ? "clamp(24px, 4vw, 38px)" : item.text.length > 90 ? "clamp(28px, 5vw, 48px)" : "";
   $("status").textContent =
     "Фраза " + (position + 1) + " из " + groups.length;
 
