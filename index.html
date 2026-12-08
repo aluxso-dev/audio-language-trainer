@@ -226,6 +226,7 @@ body.playerOpen { overflow: hidden; }
 const $ = id => document.getElementById(id);
 const synth = window.speechSynthesis;
 
+let activeSpeech = null;
 let playing = false;
 let generation = 0;
 let timer = null;
@@ -383,6 +384,7 @@ function stop() {
   generation++;
   clearTimeout(timer);
   if (synth) synth.cancel();
+  activeSpeech = null;
   $("status").textContent = "Остановлено";
 }
 
@@ -433,15 +435,27 @@ function speak(token) {
   speech.lang = item.lang;
   speech.rate = Number($("speed").value);
 
+  const normalizeLang = value => String(value || "").replace(/_/g, "-").toLowerCase();
+  const target = normalizeLang(item.lang);
+  const base = target.split("-")[0];
   const voices = synth.getVoices();
-
-  const voice = voices.find(v => v.lang === item.lang)
-    || voices.find(v => v.lang.split("-")[0] === item.lang.split("-")[0]);
-
-  if (voice) speech.voice = voice;
+  const matching = voices.filter(v => normalizeLang(v.lang).split("-")[0] === base);
+  const voice = matching.find(v => normalizeLang(v.lang) === target && v.localService)
+    || matching.find(v => normalizeLang(v.lang) === target)
+    || matching.find(v => v.localService) || matching[0];
+  if (voice) {
+    speech.voice = voice;
+    speech.lang = voice.lang;
+  } else {
+    speech.lang = item.lang;
+  }
+  // Reset the speech engine between utterances to avoid retaining the previous voice.
+  synth.cancel();
+  activeSpeech = speech;
 
   speech.onend = () => {
-    if (!playing || token !== generation) return;
+    if (!playing || token !== generation || activeSpeech !== speech) return;
+    activeSpeech = null;
 
     $("status").textContent = "Пауза: " + item.pause + " сек.";
 
@@ -460,12 +474,14 @@ function speak(token) {
   };
 
   speech.onerror = event => {
-    if (token !== generation) return;
+    if (token !== generation || activeSpeech !== speech) return;
     stop();
     $("status").textContent = "Ошибка озвучивания: " + event.error;
   };
 
-  synth.speak(speech);
+  timer = setTimeout(() => {
+    if (playing && token === generation && activeSpeech === speech) synth.speak(speech);
+  }, 80);
 }
 
 function move(direction) {
