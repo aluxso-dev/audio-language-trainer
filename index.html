@@ -142,8 +142,9 @@ body.playerOpen { overflow: hidden; }
 
 <label>Режим обучения</label>
 <select id="mode">
-  <option value="mono">Один язык</option>
-  <option value="bi">Русский + иностранный</option>
+  <option value="mono">Только изучаемый язык</option>
+  <option value="ru">Только русский</option>
+  <option value="bi">Два языка: русский + иностранный</option>
 </select>
 
 <label>Изучаемый язык</label>
@@ -181,7 +182,7 @@ body.playerOpen { overflow: hidden; }
 </div>
 
 <label>
-  Повторений иностранной фразы:
+  <span id="repeatLabel">Повторений иностранной фразы</span>:
   <b id="repeatValue">2</b>
 </label>
 <input id="repeat" type="range" min="1" max="10" value="2">
@@ -267,6 +268,7 @@ function updateUI() {
   const bi = $("mode").value === "bi";
 
   $("translationSettings").hidden = !bi;
+  $("repeatLabel").textContent = bi ? "Повторений иностранной фразы" : "Повторений фразы";
   $("pauseLabel").textContent = bi
     ? "Пауза после русской фразы"
     : "Пауза между фразами";
@@ -298,36 +300,31 @@ function prepare() {
     return false;
   }
 
-  const bi = $("mode").value === "bi";
+  const mode = $("mode").value;
+  const bi = mode === "bi";
   const lang = $("language").value;
   const repeats = Number($("repeat").value);
+  const isRussian = text => /[\u0400-\u052f]/u.test(text);
 
-  if (bi && lines.length % 2 !== 0) {
+  if (bi && (lines.length % 2 !== 0 || !lines.every((text, i) => isRussian(text) === (i % 2 === 0)))) {
     alert("В режиме двух языков нужны пары: русская фраза, затем иностранная.");
     return false;
   }
 
+  const russianOnly = mode === "ru" || (!bi && lang === "ru-RU");
+  const selected = bi ? lines : lines.filter(text => russianOnly ? isRussian(text) : !isRussian(text));
+  if (!selected.length) {
+    alert("В уроке нет фраз на выбранном языке.");
+    return false;
+  }
   groups = [];
-
-  for (let i = 0; i < lines.length; i += bi ? 2 : 1) {
+  for (let i = 0; i < selected.length; i += bi ? 2 : 1) {
     const group = [];
-
-    if (bi) {
-      group.push({
-        text: lines[i],
-        lang: "ru-RU",
-        pause: Number($("pause").value)
-      });
-    }
-
+    if (bi) group.push({text: selected[i], lang: "ru-RU", pause: Number($("pause").value)});
     for (let r = 0; r < repeats; r++) {
-      group.push({
-        text: lines[i + (bi ? 1 : 0)],
-        lang: lang,
-        pause: Number($(bi ? "after" : "pause").value)
-      });
+      group.push({text: selected[i + (bi ? 1 : 0)], lang: russianOnly ? "ru-RU" : lang,
+        pause: Number($(bi ? "after" : "pause").value)});
     }
-
     groups.push(group);
   }
 
