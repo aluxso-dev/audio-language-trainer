@@ -1,9 +1,8 @@
-
 <!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#172033">
 <title>Audio Language Trainer — Voice 3</title>
@@ -49,10 +48,9 @@ textarea {
   min-height: 180px;
   resize: vertical;
 }
-input[type="range"] {
-  width: 100%;
-  accent-color: #2563eb;
-}
+.numericSetting { width: 88px; padding: 10px; border: 1px solid #ccd1da; border-radius: 8px; text-align: center; font-size: 16px; }
+.settingRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0; }
+.settingRow label { margin: 0; flex: 1; }
 button {
   background: #2563eb;
   color: white;
@@ -79,6 +77,9 @@ button {
   min-height: 70px;
   overflow-wrap: anywhere;
 }
+#currentMain, #currentTranslation { flex-shrink: 0; line-height: 1.25; }
+#currentTranslation { font-size: 0.5em; margin-top: 5em; }
+#currentTranslation[hidden] { display: none; }
 #status {
   text-align: center;
   color: #667085;
@@ -89,9 +90,23 @@ button {
 #playerScreen { position: fixed; inset: 0; z-index: 100; background: white; margin: 0; border-radius: 0; display: flex; flex-direction: column; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
 #playerScreen .screenHeader { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 #playerScreen #playerContent { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-#playerScreen #current { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; justify-content: safe center; font-size: clamp(30px, 7vw, 64px); padding: 16px 0; margin-bottom: 40vh; margin-bottom: 40dvh; }
+#playerScreen #current { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; justify-content: safe center; font-size: clamp(30px, 7vw, 64px); padding: 16px 0; margin-bottom: 15vh; margin-bottom: 15dvh; }
 #playerScreen #playerControls { width: 100%; max-width: 650px; margin: 0 auto; }
 #playerScreen #playerControls button { padding: 14px 5px; }
+#playerScreen { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+#playerScreen .screenHeader, #playerScreen #status, #playerScreen #playerControls { flex-shrink: 0; }
+#playerScreen #current { justify-content: flex-start; }
+#playerScreen #currentMain { margin-top: auto; }
+#playerScreen #currentTranslation { margin-bottom: auto; }
+#playerScreen #currentMain:has(+ [hidden]) { margin-bottom: auto; }
+@media (orientation: landscape) and (max-height: 600px) {
+  #playerScreen { padding-top: max(6px, env(safe-area-inset-top)); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+  #playerScreen .screenHeader button { padding: 6px 12px; }
+  #playerScreen #status { margin: 4px 0; font-size: 13px; }
+  #playerScreen #current { margin-bottom: 0; padding: 4px 0; font-size: clamp(24px, 6vw, 56px); }
+  #playerScreen #currentTranslation { margin-top: 2.5em; }
+  #playerScreen #playerControls button { padding: 9px 5px; }
+}
 body.playerOpen { overflow: hidden; }
 </style>
 </head>
@@ -105,7 +120,7 @@ body.playerOpen { overflow: hidden; }
 <div id="playerHome"></div>
 <div id="playerContent">
 <div id="status">Готов к воспроизведению</div>
-<div id="current">Введите текст и нажмите Play</div>
+<div id="current"><div id="currentMain">Введите текст и нажмите Play</div><div id="currentTranslation" hidden></div></div>
 
 <div class="controls" id="playerControls">
   <button id="playerPrev" class="secondary" onclick="previous()">&#9664;&#9664;</button>
@@ -136,26 +151,27 @@ body.playerOpen { overflow: hidden; }
   <button class="secondary" onclick="deleteLesson()">Удалить</button>
 </div>
 
+
 </section>
 
 <section>
 
-<label>Режим обучения</label>
-<select id="mode">
-  <option value="mono">Только изучаемый язык</option>
-  <option value="ru">Только русский</option>
-  <option value="bi">Два языка: русский + иностранный</option>
-</select>
-
 <label>Изучаемый язык</label>
 <select id="language">
   <option value="ca-ES">Каталанский</option>
-  <option value="es-ES">Испанский</option>
+  <option value="es-ES" selected>Испанский</option>
   <option value="en-GB">Английский</option>
   <option value="fr-FR">Французский</option>
   <option value="de-DE">Немецкий</option>
   <option value="it-IT">Итальянский</option>
-  <option value="ru-RU">Русский</option>
+</select>
+
+<label>Язык текста и озвучивания</label>
+<select id="mode">
+  <option value="mono">Только изучаемый язык</option>
+  <option value="ru">Только русский</option>
+  <option value="bi">Русский → изучаемый язык</option>
+  <option value="reverse">Изучаемый язык → русский</option>
 </select>
 
 <label>Текст урока — каждая фраза с новой строки</label>
@@ -167,40 +183,28 @@ body.playerOpen { overflow: hidden; }
 
 <strong>Настройки воспроизведения</strong>
 
-<label>
-  <span id="pauseLabel">Пауза между фразами</span>:
-  <b id="pauseValue">5</b> сек.
-</label>
-<input id="pause" type="range" min="0" max="60" value="5">
+<div class="settingRow"><label for="pauseFactor"><span id="pauseLabel">Коэффициент паузы между фразами</span>:</label><input class="numericSetting" id="pauseFactor" type="text" inputmode="decimal" value="1.5" autocomplete="off"></div>
 
 <div id="translationSettings">
-<label>
-  Пауза после иностранной фразы:
-  <b id="afterValue">3</b> сек.
-</label>
-<input id="after" type="range" min="0" max="60" value="3">
+<div class="settingRow"><label for="afterFactor">Коэффициент паузы после иностранной фразы:</label><input class="numericSetting" id="afterFactor" type="text" inputmode="decimal" value="1" autocomplete="off"></div>
 </div>
 
-<label>
-  <span id="repeatLabel">Повторений иностранной фразы</span>:
-  <b id="repeatValue">2</b>
-</label>
-<input id="repeat" type="range" min="1" max="10" value="2">
+<div class="settingRow"><label for="repeat"><span id="repeatLabel">Повторений иностранной фразы</span>:</label><input class="numericSetting" id="repeat" type="text" inputmode="numeric" value="2" autocomplete="off"></div>
 
-<label>
-  Скорость речи:
-  <b id="speedValue">0.8</b>
-</label>
-<input id="speed" type="range" min="0.5" max="1.5" step="0.1" value="0.8">
+<div class="settingRow"><label for="speed">Скорость речи:</label><input class="numericSetting" id="speed" type="text" inputmode="decimal" value="0.8" autocomplete="off"></div>
 
 <label>
   <input id="loop" type="checkbox" checked>
-  Повторять весь урок
+  Циклическое воспроизведение
 </label>
 
 <label>
   <input id="shuffle" type="checkbox">
-  Случайный порядок
+  Случайный порядок в уроке
+</label>
+<label>
+  <input id="shuffleAll" type="checkbox">
+  Случайный порядок во всех уроках
 </label>
 
 </section>
@@ -234,49 +238,69 @@ let groups = [];
 let position = 0;
 let step = 0;
 let signature = "";
+const allLessons = () => $("shuffleAll").checked;
 
 const settings = [
-  "mode", "language", "phrases", "pause",
-  "after", "repeat", "speed", "loop", "shuffle", "lessonName"
+  "mode", "language", "phrases", "pauseFactor",
+  "afterFactor", "repeat", "speed", "loop", "shuffle", "shuffleAll", "lessonName"
 ];
 
+const numericRules = {pauseFactor:[0,5,1.5], afterFactor:[0,5,1], repeat:[1,10,2], speed:[0.5,1.5,0.8]};
+function numericValue(id, raw) {
+  const [min,max,fallback] = numericRules[id];
+  const text = String(raw ?? '').trim().replace(',', '.');
+  const n = /^\d+(?:\.\d+)?$|^\.\d+$/.test(text) ? Number(text) : fallback;
+  return String(Math.round(Math.min(max,Math.max(min,n)) * (id === 'repeat' ? 1 : 10)) / (id === 'repeat' ? 1 : 10));
+}
 function snapshot() {
   const data = {};
   settings.forEach(id => {
     data[id] = $(id).type === "checkbox"
-      ? $(id).checked : $(id).value;
+      ? $(id).checked : numericRules[id] ? numericValue(id, $(id).value) : $(id).value;
   });
   return data;
 }
 
 function restore(data) {
+  $("shuffleAll").checked = false;
+  $("pauseFactor").value = "1.5";
+  $("afterFactor").value = "1";
   settings.forEach(id => {
     if (!(id in data)) return;
     if ($(id).type === "checkbox") {
       $(id).checked = data[id];
     } else {
-      $(id).value = data[id];
+      $(id).value = numericRules[id] ? numericValue(id, data[id]) : data[id];
     }
   });
+  if (!$('language').value) $('language').value = 'es-ES';
+  if (data.language === 'ru-RU' && data.mode === 'mono') $('mode').value = 'ru';
+  if (!$('mode').value) $('mode').value = 'mono';
   updateUI();
 }
 
 function updateUI() {
-  ["pause", "after", "repeat", "speed"].forEach(id => {
-    $(id + "Value").textContent = $(id).value;
-  });
+  if (allLessons()) $("shuffle").checked = false;
 
-  const bi = $("mode").value === "bi";
+  const bi = ['bi','reverse'].includes($("mode").value);
+  const name = $('language').selectedOptions[0]?.textContent || 'Изучаемый язык';
+  const options = $('mode').options;
+  options[0].textContent = 'Только ' + name.toLowerCase();
+  options[2].textContent = 'Русский → ' + name.toLowerCase();
+  options[3].textContent = name + ' → русский';
 
   $("translationSettings").hidden = !bi;
   $("repeatLabel").textContent = bi ? "Повторений иностранной фразы" : "Повторений фразы";
   $("pauseLabel").textContent = bi
-    ? "Пауза после русской фразы"
-    : "Пауза между фразами";
+    ? "Коэффициент паузы после русской фразы"
+    : "Коэффициент паузы между фразами";
 }
 
 settings.forEach(id => {
-  $(id).addEventListener("input", () => {
+  $(id).addEventListener(numericRules[id] ? "change" : "input", () => {
+    if (numericRules[id]) $(id).value = numericValue(id, $(id).value);
+    if (id === "shuffle" && $(id).checked) $("shuffleAll").checked = false;
+    if (id === "shuffleAll" && $(id).checked) $("shuffle").checked = false;
     updateUI();
     localStorage.setItem("trainerSettings", JSON.stringify(snapshot()));
     queueSettings();
@@ -290,51 +314,59 @@ function shuffleArray(array) {
   }
 }
 
+function playbackSignature() {
+  return JSON.stringify([snapshot(), allLessons(), allLessons() ? getLessons() : null]);
+}
+
 function prepare() {
-  const lines = $("phrases").value
-    .split(/\r?\n/)
-    .map(x => x.trim())
-    .filter(Boolean);
-
-  if (!lines.length) {
-    alert("Введите текст урока.");
-    return false;
-  }
-
+  Object.keys(numericRules).forEach(id => { $(id).value = numericValue(id, $(id).value); });
   const mode = $("mode").value;
-  const bi = mode === "bi";
+  const bi = mode === "bi" || mode === "reverse";
   const lang = $("language").value;
   const repeats = Number($("repeat").value);
   const isRussian = text => /[\u0400-\u052f]/u.test(text);
-
-  if (bi && (lines.length % 2 !== 0 || !lines.every((text, i) => isRussian(text) === (i % 2 === 0)))) {
-    alert("В режиме двух языков нужны пары: русская фраза, затем иностранная.");
-    return false;
-  }
-
   const russianOnly = mode === "ru" || (!bi && lang === "ru-RU");
-  const selected = bi ? lines : lines.filter(text => russianOnly ? isRussian(text) : !isRussian(text));
-  if (!selected.length) {
-    alert("В уроке нет фраз на выбранном языке.");
+  const sources = allLessons()
+    ? getLessons().filter(lesson => (lesson.data?.language === lang || (lang === "es-ES" && lesson.data?.language === "ru-RU")))
+    : [{name: $("lessonName").value, data: snapshot()}];
+  const result = [];
+  let used = 0;
+  for (const lesson of sources) {
+    const lines = String(lesson.data.phrases || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+    if (!lines.length) continue;
+    if (bi && (lines.length % 2 !== 0 || !lines.every((text, i) => isRussian(text) === (i % 2 === 0)))) {
+      alert("В уроке «" + lesson.name + "» нужны пары: русская фраза, затем иностранная.");
+      return false;
+    }
+    const paired = lines.length % 2 === 0 && lines.every((text, i) => isRussian(text) === (i % 2 === 0));
+    const selected = bi ? lines : lines.filter(text => russianOnly ? isRussian(text) : !isRussian(text));
+    if (!selected.length) continue;
+    used++;
+    for (let i = 0; i < selected.length; i += bi ? 2 : 1) {
+      const group = [];
+      if (bi && mode !== "reverse") group.push({text: selected[i], lang: "ru-RU", pause: Number($("pauseFactor").value)});
+      for (let r = 0; r < repeats; r++) {
+        group.push({text: selected[i + (bi ? 1 : 0)], lang: russianOnly ? "ru-RU" : lang,
+          pause: Number($(bi ? "afterFactor" : "pauseFactor").value)});
+      }
+      if (mode === "reverse") group.push({text: selected[i], lang: "ru-RU", pause: Number($("pauseFactor").value)});
+      if (paired) {
+        const pairIndex = bi ? i : i * 2;
+        const ru = lines[pairIndex], foreign = lines[pairIndex + 1];
+        for (const item of group) item.translation = item.lang === "ru-RU" ? foreign : ru;
+      }
+      result.push(group);
+    }
+  }
+  if (!result.length) {
+    alert(allLessons() ? "Нет сохранённых фраз для выбранного языка." : "В уроке нет фраз на выбранном языке.");
     return false;
   }
-  groups = [];
-  for (let i = 0; i < selected.length; i += bi ? 2 : 1) {
-    const group = [];
-    if (bi) group.push({text: selected[i], lang: "ru-RU", pause: Number($("pause").value)});
-    for (let r = 0; r < repeats; r++) {
-      group.push({text: selected[i + (bi ? 1 : 0)], lang: russianOnly ? "ru-RU" : lang,
-        pause: Number($(bi ? "after" : "pause").value)});
-    }
-    groups.push(group);
-  }
-
-  if ($("shuffle").checked) shuffleArray(groups);
-
+  groups = result;
+  if (allLessons() || $("shuffle").checked) shuffleArray(groups);
   position = 0;
   step = 0;
-  signature = JSON.stringify(snapshot());
-
+  signature = playbackSignature();
   return true;
 }
 
@@ -350,11 +382,12 @@ async function keepScreenAwake() {
 }
 function releaseScreenLock() { const lock = wakeLock; wakeLock = null; if (lock) lock.release().catch(() => {}); }
 function openPlayerScreen() {
-  $('screenLesson').textContent = $('lessonName').value.trim() || 'Урок';
+  $('screenLesson').textContent = allLessons() ? 'Все уроки — случайный порядок' : ($('lessonName').value.trim() || 'Урок');
   $('playerScreen').append($('playerContent'));
   $('playerScreen').hidden = false;
   document.querySelector('main').inert = true;
   document.body.classList.add('playerOpen');
+  fitPhrase();
   keepScreenAwake();
 }
 function closePlayerScreen() {
@@ -396,7 +429,7 @@ function play() {
     return;
   }
 
-  if (!groups.length || signature !== JSON.stringify(snapshot())) {
+  if (!groups.length || signature !== playbackSignature()) {
     if (!prepare()) return;
   }
 
@@ -414,7 +447,7 @@ function speak(token) {
     if ($("loop").checked) {
       position = 0;
       step = 0;
-      if ($("shuffle").checked) shuffleArray(groups);
+      if (allLessons() || $("shuffle").checked) shuffleArray(groups);
     } else {
       stop();
       position = 0;
@@ -426,8 +459,8 @@ function speak(token) {
 
   const item = groups[position][step];
 
-  $("current").textContent = item.text;
-  $("current").style.fontSize = item.text.length > 180 ? "clamp(24px, 4vw, 38px)" : item.text.length > 90 ? "clamp(28px, 5vw, 48px)" : "";
+  showPhrase(item);
+
   $("status").textContent =
     "Фраза " + (position + 1) + " из " + groups.length + " · " + item.lang;
 
@@ -455,11 +488,18 @@ function speak(token) {
   activeSpeech = speech;
   $("status").textContent += " · " + voice.name;
 
-  speech.onend = () => {
+  let startedAt = null;
+  let requestedAt = null;
+  speech.onstart = () => { startedAt = performance.now(); };
+  speech.onend = event => {
     if (!playing || token !== generation || activeSpeech !== speech) return;
     activeSpeech = null;
 
-    $("status").textContent = "Пауза: " + item.pause + " сек.";
+    const measured = Number(event.elapsedTime);
+    const wall = (performance.now() - (startedAt ?? requestedAt ?? performance.now())) / 1000;
+    const duration = Number.isFinite(measured) && measured > 0 && measured <= wall + 1 ? measured : wall;
+    const pauseSeconds = Math.max(0, duration * item.pause);
+    $("status").textContent = "Пауза: " + pauseSeconds.toFixed(1) + " сек.";
 
     timer = setTimeout(() => {
       if (!playing || token !== generation) return;
@@ -472,7 +512,7 @@ function speak(token) {
       }
 
       speak(token);
-    }, item.pause * 1000);
+    }, pauseSeconds * 1000);
   };
 
   speech.onerror = event => {
@@ -482,15 +522,49 @@ function speak(token) {
   };
 
   timer = setTimeout(() => {
-    if (playing && token === generation && activeSpeech === speech) synth.speak(speech);
+    if (playing && token === generation && activeSpeech === speech) { requestedAt = performance.now(); synth.speak(speech); }
   }, 150);
+}
+
+function fitPhrase() {
+  const current = $("current");
+  if ($("playerScreen").hidden) return;
+  current.style.fontSize = "";
+  const landscape = matchMedia("(orientation: landscape) and (max-height: 600px)").matches;
+  const main = $("currentMain");
+  if (!landscape) {
+    current.style.fontSize = main.textContent.length > 180 ? "clamp(24px, 4vw, 38px)" : main.textContent.length > 90 ? "clamp(28px, 5vw, 48px)" : "";
+  }
+  let size = parseFloat(getComputedStyle(current).fontSize);
+  while (current.scrollHeight > current.clientHeight + 1 && size > 16) {
+    size = Math.max(16, size - 1);
+    current.style.fontSize = size + "px";
+  }
+  current.scrollTop = 0;
+}
+let fitFrame;
+function scheduleFit() {
+  cancelAnimationFrame(fitFrame);
+  fitFrame = requestAnimationFrame(fitPhrase);
+}
+window.addEventListener("resize", scheduleFit);
+window.visualViewport?.addEventListener("resize", scheduleFit);
+if (window.ResizeObserver) {
+  new ResizeObserver(scheduleFit).observe($("current"));
+}
+function showPhrase(item) {
+  $("currentMain").textContent = item.text;
+  $("currentTranslation").textContent = item.translation || "";
+  $("currentTranslation").hidden = !item.translation;
+  fitPhrase();
+  scheduleFit();
 }
 
 function move(direction) {
   const wasPlaying = playing;
   stop();
 
-  if (!groups.length || signature !== JSON.stringify(snapshot())) {
+  if (!groups.length || signature !== playbackSignature()) {
     if (!prepare()) return;
   }
 
@@ -498,7 +572,7 @@ function move(direction) {
     Math.min(groups.length - 1, position + direction));
 
   step = 0;
-  $("current").textContent = groups[position][0].text;
+  showPhrase(groups[position][0]);
   $("status").textContent =
     "Фраза " + (position + 1) + " из " + groups.length;
 
@@ -515,7 +589,9 @@ function getLessons() {
 function refreshLibrary() {
   $("library").replaceChildren();
 
-  getLessons().forEach((lesson, index) => {
+  getLessons().map((lesson, index) => ({lesson, index}))
+    .sort((a, b) => a.lesson.name.localeCompare(b.lesson.name, "ru", {numeric: true, sensitivity: "base"}))
+    .forEach(({lesson, index}) => {
     const option = document.createElement("option");
     option.value = index;
     option.textContent = lesson.name;
@@ -534,7 +610,7 @@ function saveLesson() {
   const lessons = getLessons();
   const index = lessons.findIndex(x => x.name === name);
 
-  const lesson = { name, data: snapshot() };
+  const lesson = { name, data: {...snapshot(), shuffleAll: false} };
 
   if (index >= 0) {
     if (!confirm("Заменить существующий урок?")) return;
@@ -559,6 +635,7 @@ function loadLesson() {
   stop();
   groups = [];
   restore(lesson.data);
+  $("shuffleAll").checked = false;
   $("lessonName").value = lesson.name;
 
   localStorage.setItem("trainerSettings", JSON.stringify(snapshot()));
@@ -652,7 +729,7 @@ async function syncCloud(){
  const selected=$('library').selectedOptions[0]?.textContent;
  localStorage.setItem('trainerLessons',JSON.stringify(rows)); refreshLibrary();
  for(const option of $('library').options)if(option.textContent===selected)option.selected=true;
- if(prefs && !playing && document.activeElement!==$('phrases') && document.activeElement!==$('lessonName')){restore(prefs.data);localStorage.setItem('trainerSettings',JSON.stringify(snapshot()));}
+ if(prefs && !playing && document.activeElement!==$('phrases') && document.activeElement!==$('lessonName') && !numericRules[document.activeElement?.id]){restore(prefs.data);localStorage.setItem('trainerSettings',JSON.stringify(snapshot()));}
  }
  statusCloud(pending().length?'Есть изменения для отправки':'Синхронизировано '+new Date().toLocaleTimeString());
  }catch(e){statusCloud('Ошибка синхронизации: '+e.message+' — локальные данные сохранены.');}
