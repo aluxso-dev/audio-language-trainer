@@ -78,7 +78,7 @@ button {
   overflow-wrap: anywhere;
 }
 #currentMain, #currentTranslation { flex-shrink: 0; line-height: 1.25; }
-#currentTranslation { font-size: 0.5em; margin-top: 2.5em; }
+#currentTranslation { font-size: 0.75em; margin-top: 0.833333em; }
 #currentTranslation[hidden] { display: none; }
 #status {
   text-align: center;
@@ -104,7 +104,7 @@ button {
   #playerScreen .screenHeader button { padding: 6px 12px; }
   #playerScreen #status { margin: 4px 0; font-size: 13px; }
   #playerScreen #current { margin-bottom: 0; padding: 4px 0; font-size: clamp(24px, 6vw, 56px); }
-  #playerScreen #currentTranslation { margin-top: 2.5em; }
+  #playerScreen #currentTranslation { margin-top: 0.833333em; }
   #playerScreen #playerControls button { padding: 9px 5px; }
 }
 body.playerOpen { overflow: hidden; }
@@ -173,6 +173,7 @@ body.playerOpen { overflow: hidden; }
   <option value="bi">Русский → изучаемый язык</option>
   <option value="reverse">Изучаемый язык → русский</option>
   <option value="alternate">Русский и изучаемый язык поочерёдно</option>
+  <option value="practice">Тренировка перевода</option>
 </select>
 
 <label>Текст урока — каждая фраза с новой строки</label>
@@ -283,14 +284,14 @@ function restore(data) {
 function updateUI() {
   if (allLessons()) $("shuffle").checked = false;
 
-  const bi = ['bi','reverse','alternate'].includes($("mode").value);
+  const bi = ['bi','reverse','alternate','practice'].includes($("mode").value);
   const name = $('language').selectedOptions[0]?.textContent || 'Изучаемый язык';
   const options = $('mode').options;
   options[0].textContent = 'Только ' + name.toLowerCase();
   options[2].textContent = 'Русский → ' + name.toLowerCase();
   options[3].textContent = name + ' → русский';
   options[4].textContent = 'Русский и ' + name.toLowerCase() + ' поочерёдно';
-  $('repeat').disabled = $('mode').value === 'alternate';
+  $('repeat').disabled = ['alternate','practice'].includes($('mode').value);
 
   $("translationSettings").hidden = !bi;
   $("repeatLabel").textContent = bi ? "Повторений иностранной фразы" : "Повторений фразы";
@@ -352,7 +353,7 @@ function playbackSignature() {
 function prepare() {
   Object.keys(numericRules).forEach(id => { $(id).value = numericValue(id, $(id).value); });
   const mode = $("mode").value;
-  const alternate = mode === "alternate";
+  const alternate = mode === "alternate" || mode === "practice";
   const bi = mode === "bi" || mode === "reverse" || alternate;
   const lang = $("language").value;
   const repeats = Number($("repeat").value);
@@ -488,7 +489,7 @@ function speak(token) {
     if ($("loop").checked) {
       position = 0;
       step = 0;
-      if ($("mode").value === "alternate") reshuffleAlternate();
+      if (["alternate", "practice"].includes($("mode").value)) reshuffleAlternate();
       else if (allLessons() || $("shuffle").checked) shuffleArray(groups);
     } else {
       stop();
@@ -543,7 +544,7 @@ function speak(token) {
     const pauseSeconds = Math.max(0, duration * item.pause);
     $("status").textContent = "Пауза: " + pauseSeconds.toFixed(1) + " сек.";
 
-    timer = setTimeout(() => {
+    const advance = () => {
       if (!playing || token !== generation) return;
 
       step++;
@@ -554,6 +555,10 @@ function speak(token) {
       }
 
       speak(token);
+    };
+    timer = setTimeout(() => {
+      if (!playing || token !== generation) return;
+      advance();
     }, pauseSeconds * 1000);
   };
 
