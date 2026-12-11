@@ -173,7 +173,7 @@ body.playerOpen { overflow: hidden; }
   <option value="bi">Русский → изучаемый язык</option>
   <option value="reverse">Изучаемый язык → русский</option>
   <option value="alternate">Русский и изучаемый язык поочерёдно</option>
-  <option value="practice">Тренировка перевода</option>
+  <option value="practice">Случайное чередование языков</option>
 </select>
 
 <label>Текст урока — каждая фраза с новой строки</label>
@@ -346,6 +346,17 @@ function reshuffleAlternate() {
   groups = r.flatMap((item, i) => [[item], [f[i]]]);
 }
 
+// Independent language choice for every phrase; keep the existing speech path.
+function randomLanguageGroups(pool) {
+  const ru = pool.filter(g => g[0].lang === "ru-RU");
+  const foreign = pool.filter(g => g[0].lang !== "ru-RU");
+  return Array.from({length: pool.length}, () => {
+    const candidates = Math.random() < 0.5 ? ru : foreign;
+    return candidates[Math.floor(Math.random() * candidates.length)];
+  });
+}
+let randomLanguagePool = [];
+
 function playbackSignature() {
   return JSON.stringify([snapshot(), allLessons(), allLessons() ? getLessons() : null]);
 }
@@ -404,7 +415,12 @@ function prepare() {
     alert(allLessons() ? "Нет сохранённых фраз для выбранного языка." : "В уроке нет фраз на выбранном языке.");
     return false;
   }
-  groups = alternate ? alternateGroups(result) : result;
+  if (mode === "practice") {
+    randomLanguagePool = result.flatMap(pair => pair.map(item => [item]));
+    groups = randomLanguageGroups(randomLanguagePool);
+  } else {
+    groups = alternate ? alternateGroups(result) : result;
+  }
   if (!alternate && (allLessons() || $("shuffle").checked)) shuffleArray(groups);
   position = 0;
   step = 0;
@@ -489,7 +505,8 @@ function speak(token) {
     if ($("loop").checked) {
       position = 0;
       step = 0;
-      if (["alternate", "practice"].includes($("mode").value)) reshuffleAlternate();
+      if ($("mode").value === "practice") groups = randomLanguageGroups(randomLanguagePool);
+      else if ($("mode").value === "alternate") reshuffleAlternate();
       else if (allLessons() || $("shuffle").checked) shuffleArray(groups);
     } else {
       stop();
