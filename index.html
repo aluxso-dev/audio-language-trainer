@@ -172,6 +172,7 @@ body.playerOpen { overflow: hidden; }
   <option value="ru">Только русский</option>
   <option value="bi">Русский → изучаемый язык</option>
   <option value="reverse">Изучаемый язык → русский</option>
+  <option value="alternate">Русский и изучаемый язык поочерёдно</option>
 </select>
 
 <label>Текст урока — каждая фраза с новой строки</label>
@@ -282,12 +283,14 @@ function restore(data) {
 function updateUI() {
   if (allLessons()) $("shuffle").checked = false;
 
-  const bi = ['bi','reverse'].includes($("mode").value);
+  const bi = ['bi','reverse','alternate'].includes($("mode").value);
   const name = $('language').selectedOptions[0]?.textContent || 'Изучаемый язык';
   const options = $('mode').options;
   options[0].textContent = 'Только ' + name.toLowerCase();
   options[2].textContent = 'Русский → ' + name.toLowerCase();
   options[3].textContent = name + ' → русский';
+  options[4].textContent = 'Русский и ' + name.toLowerCase() + ' поочерёдно';
+  $('repeat').disabled = $('mode').value === 'alternate';
 
   $("translationSettings").hidden = !bi;
   $("repeatLabel").textContent = bi ? "Повторений иностранной фразы" : "Повторений фразы";
@@ -314,6 +317,34 @@ function shuffleArray(array) {
   }
 }
 
+function avoidMatching(ru, foreign) {
+  for (let i = 0; i < ru.length; i++) {
+    if (ru[i].translation !== foreign[i].text) continue;
+    const j = foreign.findIndex((item, k) => k !== i &&
+      item.text !== ru[i].translation && foreign[i].text !== ru[k].translation);
+    if (j >= 0) [foreign[i], foreign[j]] = [foreign[j], foreign[i]];
+  }
+}
+
+function alternateGroups(pairs) {
+  const ru = pairs.map(pair => pair[0]);
+  const foreign = pairs.map(pair => pair[1]);
+  shuffleArray(ru);
+  shuffleArray(foreign);
+  avoidMatching(ru, foreign);
+  return ru.flatMap((item, i) => [[item], [foreign[i]]]);
+}
+
+function reshuffleAlternate() {
+  const ru = groups.filter(g => g[0].lang === "ru-RU");
+  const foreign = groups.filter(g => g[0].lang !== "ru-RU");
+  shuffleArray(ru);
+  shuffleArray(foreign);
+  const r = ru.map(g => g[0]), f = foreign.map(g => g[0]);
+  avoidMatching(r, f);
+  groups = r.flatMap((item, i) => [[item], [f[i]]]);
+}
+
 function playbackSignature() {
   return JSON.stringify([snapshot(), allLessons(), allLessons() ? getLessons() : null]);
 }
@@ -321,7 +352,8 @@ function playbackSignature() {
 function prepare() {
   Object.keys(numericRules).forEach(id => { $(id).value = numericValue(id, $(id).value); });
   const mode = $("mode").value;
-  const bi = mode === "bi" || mode === "reverse";
+  const alternate = mode === "alternate";
+  const bi = mode === "bi" || mode === "reverse" || alternate;
   const lang = $("language").value;
   const repeats = Number($("repeat").value);
   const isRussian = text => /[\u0400-\u052f]/u.test(text);
@@ -342,6 +374,15 @@ function prepare() {
     const selected = bi ? lines : lines.filter(text => russianOnly ? isRussian(text) : !isRussian(text));
     if (!selected.length) continue;
     used++;
+    if (alternate) {
+      for (let i = 0; i < lines.length; i += 2) {
+        result.push([
+          {text: lines[i], translation: lines[i+1], lang: "ru-RU", pause: Number($("pauseFactor").value)},
+          {text: lines[i+1], translation: lines[i], lang, pause: Number($("afterFactor").value)}
+        ]);
+      }
+      continue;
+    }
     for (let i = 0; i < selected.length; i += bi ? 2 : 1) {
       const group = [];
       if (bi && mode !== "reverse") group.push({text: selected[i], lang: "ru-RU", pause: Number($("pauseFactor").value)});
@@ -362,8 +403,8 @@ function prepare() {
     alert(allLessons() ? "Нет сохранённых фраз для выбранного языка." : "В уроке нет фраз на выбранном языке.");
     return false;
   }
-  groups = result;
-  if (allLessons() || $("shuffle").checked) shuffleArray(groups);
+  groups = alternate ? alternateGroups(result) : result;
+  if (!alternate && (allLessons() || $("shuffle").checked)) shuffleArray(groups);
   position = 0;
   step = 0;
   signature = playbackSignature();
@@ -447,7 +488,8 @@ function speak(token) {
     if ($("loop").checked) {
       position = 0;
       step = 0;
-      if (allLessons() || $("shuffle").checked) shuffleArray(groups);
+      if ($("mode").value === "alternate") reshuffleAlternate();
+      else if (allLessons() || $("shuffle").checked) shuffleArray(groups);
     } else {
       stop();
       position = 0;
