@@ -126,8 +126,8 @@ body.playerOpen { overflow: hidden; }
 <div class="controls" id="playerControls">
   <button id="playerPrev" class="secondary" onclick="previous()">&#9664;&#9664;</button>
   <button id="playerPlay" onclick="play()">&#9654; Play</button>
-  <button id="playerStop" class="secondary" onclick="stop()">&#9632; Stop</button>
-  <button id="playerRemote" hidden class="secondary" onclick="toggleRemote()" aria-label="Управление пультом">Пульт</button>
+  <button id="playerStop" class="secondary" onclick="stopPlayback()">&#9632; Stop</button>
+  <button id="playerRemote" aria-pressed="false" class="secondary" onclick="toggleRemote()" aria-label="Управление пультом">Пульт</button>
   <button id="playerNext" class="secondary" onclick="next()">&#9654;&#9654;</button>
 </div>
 </div>
@@ -210,7 +210,6 @@ body.playerOpen { overflow: hidden; }
   <input id="shuffleAll" type="checkbox">
   Случайный порядок во всех уроках
 </label>
-<label><input id="remoteOption" type="checkbox"> Управление пультом</label>
 
 </section>
 
@@ -288,10 +287,7 @@ function restore(data) {
   updateUI();
 }
 
-$("remoteOption").checked = localStorage.getItem("trainerRemoteOption") === "true";
-$("remoteOption").addEventListener("change", () => { localStorage.setItem("trainerRemoteOption", String($("remoteOption").checked)); updateUI(); });
 function updateUI() {
-  $("playerRemote").hidden = !$("remoteOption").checked;
   if (allLessons()) $("shuffle").checked = false;
 
   const bi = ['bi','reverse','alternate','practice'].includes($("mode").value);
@@ -471,11 +467,16 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('player
 let playerFlash = null;
 function playerState(active) {
   clearTimeout(playerFlash);
-  $("playerControls").querySelectorAll("button").forEach(button => button.classList.toggle("active", button.id === active));
+  $("playerControls").querySelectorAll("button").forEach(button => button.classList.toggle("active", button.id === active && !(remoteEnabled && active === "playerStop")));
 }
 function flashPlayer(active) {
   playerState(active);
   playerFlash = setTimeout(() => playerState(playing ? "playerPlay" : "playerStop"), 350);
+}
+
+function stopPlayback() {
+  disableRemote();
+  stop();
 }
 
 function stop() {
@@ -523,7 +524,7 @@ function speak(token) {
       else if ($("mode").value === "alternate") reshuffleAlternate();
       else if (allLessons() || $("shuffle").checked) shuffleArray(groups);
     } else {
-      stop();
+      stopPlayback();
       position = 0;
       step = 0;
       $("status").textContent = "Урок завершён";
@@ -554,7 +555,7 @@ function speak(token) {
     speech.voice = voice;
     speech.lang = voice.lang;
   } else {
-    stop();
+    stopPlayback();
     $("status").textContent = "Нет доступного голоса для " + item.lang + ". Проверьте голоса в настройках устройства.";
     return;
   }
@@ -605,7 +606,7 @@ function speak(token) {
 
   speech.onerror = event => {
     if (token !== generation || activeSpeech !== speech) return;
-    stop();
+    stopPlayback();
     $("status").textContent = "Ошибка озвучивания: " + event.error;
   };
 
@@ -649,7 +650,7 @@ function showPhrase(item) {
 }
 
 function move(direction) {
-  const wasPlaying = playing && !singleSpeech;
+  const wasPlaying = playing && !singleSpeech && !remoteEnabled;
   stop();
 
   if (!groups.length || signature !== playbackSignature()) {
@@ -684,6 +685,7 @@ function disableRemote() {
     navigator.mediaSession.metadata = null;
   }
   if (!playing) releaseScreenLock();
+  playerState("playerStop");
 }
 function remoteCommand(action) {
   if (!remoteEnabled) return;
@@ -703,11 +705,12 @@ function playSingle() {
   generation++; speak(generation);
 }
 async function toggleRemote() {
-  if (remoteEnabled) { disableRemote(); $("status").textContent = "Обычный режим — нажмите Play"; return; }
+  if (remoteEnabled || playing) return;
 
   if (!groups.length || signature !== playbackSignature()) { if (!prepare()) return; }
   stop();
   remoteEnabled = true;
+  playerState(null);
   $("playerRemote").classList.add("enabled");
   $("playerRemote").setAttribute("aria-pressed", "true");
   openPlayerScreen();
@@ -721,7 +724,6 @@ async function toggleRemote() {
   try { await remoteAudio.play(); if (!remoteEnabled) { remoteAudio.pause(); return; } session.playbackState = "playing"; if (!playing) $("status").textContent = "Пульт активен — нажмите Play"; }
   catch (e) { if (remoteEnabled) $("status").textContent = "Пошаговый режим — не удалось подключить мультимедиа: " + e.message; }
 }
-$("remoteOption").addEventListener("change", () => { if (!$("remoteOption").checked) disableRemote(); });
 document.addEventListener("keydown", e => {
   if (!remoteEnabled || e.repeat) return;
   const action = {MediaPlayPause:"single", MediaPlay:"single", MediaPause:"single", MediaTrackPrevious:"previous", MediaTrackNext:"next"}[e.key];
@@ -780,7 +782,7 @@ function loadLesson() {
   const lesson = getLessons()[$("library").value];
   if (!lesson) return;
 
-  stop();
+  stopPlayback();
   groups = [];
   restore(lesson.data);
   $("shuffleAll").checked = false;
