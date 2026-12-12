@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#172033">
-<title>Audio Language Trainer — Voice 3</title>
+<title>Audio Language Trainer — v33</title>
 
 <style>
 * { box-sizing: border-box; }
@@ -109,13 +109,15 @@ button {
   #playerScreen #playerControls button { padding: 9px 5px; }
 }
 body.playerOpen { overflow: hidden; }
+.versionTag { text-align:center; font-size:13px; font-weight:bold; color:#526078; flex-shrink:0; margin-bottom:4px; }
+#remoteDiag { flex-shrink:0; white-space:pre-line; background:#f1f3f7; padding:5px; border-radius:6px; color:#172033; }
 </style>
 </head>
 
 <body>
 <main>
 
-<h1>Audio Language Trainer</h1>
+<h1>Audio Language Trainer</h1><div class="versionTag">Версия 33</div>
 <section>
 
 <div id="playerHome"></div>
@@ -226,7 +228,7 @@ body.playerOpen { overflow: hidden; }
 
 </main>
 <section id="playerScreen" hidden aria-label="Режим воспроизведения">
-<div class="screenHeader"><strong id="screenLesson"></strong><button class="secondary" onclick="closePlayerScreen()" aria-label="Закрыть">✕</button></div>
+<div class="versionTag">Версия 33</div><div class="screenHeader"><strong id="screenLesson"></strong><button class="secondary" onclick="closePlayerScreen()" aria-label="Закрыть">✕</button></div>
 </section>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -238,10 +240,11 @@ let activeSpeech = null;
 let remoteEnabled = false, singleSpeech = false;
 let remoteAudio = null;
 let remoteLast = 0, remoteCount = 0, remoteSpoken = 0, remoteWatch = null, remoteEpoch = 0, remoteRepair = false, remoteEvent = "", remoteError = "";
+let remoteStarted = 0, remoteRequested = 0, remotePhase = "готов", remoteSpeechError = "", remoteIgnored = 0, remoteTick = 0;
 function remoteDiagnostic() {
   $("remoteDiag").hidden = !remoteEnabled;
   if (!remoteEnabled) return;
-  $("remoteDiag").textContent = "Команд: " + remoteCount + " · Озвучено: " + remoteSpoken + " · " + remoteEvent + " · Аудио: " + (remoteAudio?.paused ? "пауза" : "играет") + (remoteError ? " · " + remoteError : "");
+  $("remoteDiag").textContent = "Команды: " + remoteCount + " · Пропущено: " + remoteIgnored + " · Запрос/старт/конец: " + remoteRequested + "/" + remoteStarted + "/" + remoteSpoken + "\nПоследняя: " + remoteEvent + " · Этап: " + remotePhase + "\nАудио: " + (!remoteAudio ? "нет" : remoteAudio.paused ? "пауза" : "играет") + " · Media: " + (navigator.mediaSession?.playbackState || "нет") + " · TTS: " + (synth?.speaking ? "говорит" : "нет") + " / pending: " + !!synth?.pending + "\nПроверка: " + remoteTick + " · Ошибка: " + (remoteSpeechError || remoteError || "нет");
 }
 function registerRemoteHandlers() {
   const session = navigator.mediaSession;
@@ -586,7 +589,7 @@ function speak(token) {
 
   let startedAt = null;
   let requestedAt = null;
-  speech.onstart = () => { startedAt = performance.now(); };
+  speech.onstart = () => { startedAt = performance.now(); if (singleSpeech) { remoteStarted++; remotePhase = "onstart"; remoteDiagnostic(); } };
   speech.onend = event => {
     if (!playing || token !== generation || activeSpeech !== speech) return;
     activeSpeech = null;
@@ -598,7 +601,7 @@ function speak(token) {
       playing = false; singleSpeech = false;
       playerState("playerStop");
       $("status").textContent = "Ожидание команды пульта";
-      remoteSpoken++; remoteDiagnostic(); maintainRemote(true);
+      remoteSpoken++; remotePhase = "onend"; remoteDiagnostic(); maintainRemote(true);
       return;
     }
 
@@ -628,13 +631,13 @@ function speak(token) {
 
   speech.onerror = event => {
     if (token !== generation || activeSpeech !== speech) return;
-    if (remoteEnabled) { playing = false; singleSpeech = false; activeSpeech = null; remoteError = "Речь: " + event.error; remoteDiagnostic(); maintainRemote(true); } else stopPlayback();
+    if (remoteEnabled) { playing = false; singleSpeech = false; activeSpeech = null; remoteSpeechError = "Речь: " + event.error; remotePhase = "onerror"; remoteDiagnostic(); maintainRemote(true); } else stopPlayback();
     $("status").textContent = "Ошибка озвучивания: " + event.error;
   };
 
   timer = setTimeout(() => {
-    if (playing && token === generation && activeSpeech === speech) { requestedAt = performance.now(); synth.speak(speech); }
-  }, 150);
+    if (playing && token === generation && activeSpeech === speech) { requestedAt = performance.now(); if (singleSpeech) { remoteRequested++; remotePhase = "speak"; remoteDiagnostic(); } try { synth.speak(speech); } catch (e) { if (singleSpeech) { remoteSpeechError = String(e); remotePhase = "exception"; remoteDiagnostic(); } else stopPlayback(); } }
+  }, singleSpeech ? 400 : 150);
 }
 
 function fitPhrase() {
@@ -713,10 +716,11 @@ function remoteCommand(action, source = action) {
   if (!remoteEnabled) return;
   remoteCount++; remoteEvent = source + " " + new Date().toLocaleTimeString(); remoteDiagnostic();
   const now = performance.now();
-  if (now - remoteLast < 250) return;
+  if (now - remoteLast < 250) { remoteIgnored++; remoteDiagnostic(); return; }
   remoteLast = now;
   if (action === "previous") { previous(); return; }
   if (action === "next") { next(); return; }
+  if (playing) { remoteIgnored++; remoteDiagnostic(); return; }
   playSingle();
 }
 function playSingle() {
@@ -733,7 +737,7 @@ async function toggleRemote() {
   if (!groups.length || signature !== playbackSignature()) { if (!prepare()) return; }
   stop();
   remoteEnabled = true;
-  remoteEpoch++; remoteCount = 0; remoteSpoken = 0; remoteLast = -Infinity; remoteEvent = "Готов"; remoteError = ""; remoteDiagnostic();
+  remoteEpoch++; remoteStarted = remoteRequested = remoteIgnored = remoteTick = 0; remotePhase = "готов"; remoteSpeechError = ""; remoteCount = 0; remoteSpoken = 0; remoteLast = -Infinity; remoteEvent = "Готов"; remoteError = ""; remoteDiagnostic();
   playerState(null);
   $("playerRemote").setAttribute("aria-pressed", "true");
   openPlayerScreen();
@@ -746,7 +750,7 @@ async function toggleRemote() {
   if (!remoteEnabled) return;
   $("status").textContent = "Пульт активен — нажмите кнопку физического пульта";
   clearInterval(remoteWatch);
-  remoteWatch = setInterval(() => { if (!playing) maintainRemote(); }, 1500);
+  remoteWatch = setInterval(() => { remoteTick++; remoteDiagnostic(); if (!playing) maintainRemote(); }, 1500);
 }
 document.addEventListener("keydown", e => {
   if (!remoteEnabled || e.repeat) return;
