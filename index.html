@@ -110,19 +110,18 @@ button {
 }
 body.playerOpen { overflow: hidden; }
 .versionTag { text-align:center; font-size:13px; font-weight:bold; color:#526078; flex-shrink:0; margin-bottom:4px; }
-#remoteDiag { flex-shrink:0; white-space:pre-line; background:#f1f3f7; padding:5px; border-radius:6px; color:#172033; }
 </style>
 </head>
 
 <body>
 <main>
 
-<h1>Audio Language Trainer</h1><div class="versionTag">Версия 33</div>
+<h1>Audio Language Trainer</h1><div class="versionTag">Версия 34</div>
 <section>
 
 <div id="playerHome"></div>
 <div id="playerContent">
-<div id="remoteDiag" hidden style="font-size:12px;text-align:center;overflow-wrap:anywhere"></div><div id="status">Готов к воспроизведению</div>
+<div id="status">Готов к воспроизведению</div>
 <div id="current"><div id="currentMain">Введите текст и нажмите Play</div><div id="currentTranslation" hidden></div></div>
 
 <div class="controls" id="playerControls">
@@ -228,7 +227,7 @@ body.playerOpen { overflow: hidden; }
 
 </main>
 <section id="playerScreen" hidden aria-label="Режим воспроизведения">
-<div class="versionTag">Версия 33</div><div class="screenHeader"><strong id="screenLesson"></strong><button class="secondary" onclick="closePlayerScreen()" aria-label="Закрыть">✕</button></div>
+<div class="versionTag">Версия 34</div><div class="screenHeader"><strong id="screenLesson"></strong><button class="secondary" onclick="closePlayerScreen()" aria-label="Закрыть">✕</button></div>
 </section>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -241,11 +240,7 @@ let remoteEnabled = false, singleSpeech = false;
 let remoteAudio = null;
 let remoteLast = 0, remoteCount = 0, remoteSpoken = 0, remoteWatch = null, remoteEpoch = 0, remoteRepair = false, remoteEvent = "", remoteError = "";
 let remoteStarted = 0, remoteRequested = 0, remotePhase = "готов", remoteSpeechError = "", remoteIgnored = 0, remoteTick = 0;
-function remoteDiagnostic() {
-  $("remoteDiag").hidden = !remoteEnabled;
-  if (!remoteEnabled) return;
-  $("remoteDiag").textContent = "Команды: " + remoteCount + " · Пропущено: " + remoteIgnored + " · Запрос/старт/конец: " + remoteRequested + "/" + remoteStarted + "/" + remoteSpoken + "\nПоследняя: " + remoteEvent + " · Этап: " + remotePhase + "\nАудио: " + (!remoteAudio ? "нет" : remoteAudio.paused ? "пауза" : "играет") + " · Media: " + (navigator.mediaSession?.playbackState || "нет") + " · TTS: " + (synth?.speaking ? "говорит" : "нет") + " / pending: " + !!synth?.pending + "\nПроверка: " + remoteTick + " · Ошибка: " + (remoteSpeechError || remoteError || "нет");
-}
+function remoteDiagnostic() {}
 function registerRemoteHandlers() {
   const session = navigator.mediaSession;
   if (!session) return;
