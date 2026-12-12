@@ -1,0 +1,73 @@
+
+Загрузка более ранних сообщений…
+Проверь
+Проверю два момента: регион голоса «Марисоль» и возможность его использования в нашем веб-плеере без оплаты.
+
+В документации Apple не нашёл подтверждения, к какому региону относится именно Марисоль.
+
+Можно проверить непосредственно на твоём iPhone.
+
+Нажми на строку «Голос — Марисоль (высшее качество)» и пришли скриншот открывшегося списка.
+
+Что касается нашего плеера, предлагаю сделать отдельную тестовую страницу, которая покажет все доступные Safari испанские голоса и позволит прослушать каждый из них.
+
+Так мы проверим, доступна ли Марисоль высшего качества для нашей программы.
+
+Рабочую версию 34 при этом менять не будем.
+
+Приложение пользователя
+Теперь всё понятно. Марисоль — именно испанский голос Испании (es-ES).
+
+Apple предлагает три версии этого голоса:
+
+Марисоль — стандартный, 10,7 МБ.
+
+Марисоль (улучшенный) — 64,6 МБ.
+
+Марисоль (высшее качество) — 186,9 МБ.
+
+Последний уже загружен и выбран на твоём iPhone.
+
+Теперь нам необходимо проверить, видит ли Safari именно версию высшего качества.
+
+Предлагаю создать отдельную тестовую страницу для проверки и прослушивания всех доступных голосов. Если Марисоль высшего качества доступна браузеру, подключим её к нашему плееру совершенно бесплатно.
+
+Рабочую версию 34 пока не трогаем.
+
+Делай
+Создадим отдельную страницу voice-test.html. Она покажет все испанские голоса, доступные браузеру iPhone, и позволит прослушать одну и ту же фразу каждым голосом для сравнения качества.
+
+Версию 34 оставляем без изменений.
+
+Шаг 1. Скачай готовый код:
+
+Скачать voice-test.txt⁠
+
+Шаг 2. Открой на ноутбуке:
+
+Создать новый файл в нашем GitHub
+
+Пришли скриншот открывшейся страницы. Дальше покажу, куда вставить код.
+
+Код проверен на синтаксические ошибки. Доступность Марисоль высшего качества проверим непосредственно на iPhone после публикации страницы.
+
+
+voice-test.txt
+Документ
+Приложение пользователя
+создал новый файл TEST
+Теперь нажми на файл TEST.
+
+Нам нужно переименовать его в voice-test.html, чтобы браузер открывал его как веб-страницу.
+
+Пришли следующий скриншот. Файл index.html не трогаем.
+
+
+
+
+
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Проверка голосов</title><style>body{font:17px system-ui;margin:20px;max-width:720px}button,textarea{font:inherit;padding:12px;border-radius:8px}button{margin:5px 0;background:#e8efff;border:1px solid #aabbdc;color:#123}textarea{width:100%;box-sizing:border-box}article{border-bottom:1px solid #ccc;padding:14px 0}small{display:block;overflow-wrap:anywhere;color:#666}h1{font-size:24px}</style><h1>Проверка испанских голосов</h1><p>Тест 1.0</p><textarea id="phrase" rows="3">Buenos días. Me gustaría aprender español y hablar con naturalidad. ¿Qué vamos a hacer mañana?</textarea><button id="refresh">Обновить список</button> <button id="stop">Остановить</button><p id="status" role="status"></p><div id="voices"></div><script>
+const synth=window.speechSynthesis, list=document.getElementById('voices'), status=document.getElementById('status');let active;
+function render(){if(!synth){status.textContent='Синтез речи недоступен';return;}const all=synth.getVoices(), voices=all.filter(v=>/^es(?:[-_]|$)/i.test(v.lang)).sort((a,b)=>Number(b.lang==='es-ES')-Number(a.lang==='es-ES')||a.name.localeCompare(b.name));list.replaceChildren();status.textContent='Испанских голосов: '+voices.length+' · Всего: '+all.length;for(const v of voices){const row=document.createElement('article'), title=document.createElement('strong'), details=document.createElement('small'), btn=document.createElement('button');title.textContent=v.name+' — '+v.lang;details.textContent=v.voiceURI+' · '+(v.localService?'локальный':'сетевой')+(v.default?' · по умолчанию':'');btn.textContent='Прослушать';btn.onclick=()=>{synth.cancel();const u=new SpeechSynthesisUtterance(document.getElementById('phrase').value);u.voice=v;u.lang=v.lang;u.rate=0.9;active=u;status.textContent='Запрошен: '+v.name;u.onstart=()=>{if(active===u)status.textContent='Воспроизводится: '+v.name};u.onend=()=>{if(active===u)status.textContent='Завершено: '+v.name};u.onerror=e=>{if(active===u)status.textContent='Ошибка: '+e.error};synth.speak(u)};row.append(title,details,btn);list.append(row)}}
+document.getElementById('refresh').onclick=render;document.getElementById('stop').onclick=()=>{active=null;if(synth)synth.cancel();status.textContent='Остановлено'};if(synth){synth.addEventListener('voiceschanged',render);render();setTimeout(render,1000);setTimeout(render,3000)}else render();
+</script></html>
