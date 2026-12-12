@@ -50,6 +50,9 @@ textarea {
 }
 .numericSetting { width: 88px; padding: 10px; border: 1px solid #ccd1da; border-radius: 8px; text-align: center; font-size: 16px; }
 .settingRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0; }
+.rangeRow { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:14px 0; }
+.rangeRow label { margin:0; }
+.rangeNumber { width:48px; padding:6px 3px; }
 .settingRow label { margin: 0; flex: 1; }
 button {
   background: #2563eb;
@@ -116,7 +119,7 @@ body.playerOpen { overflow: hidden; }
 <body>
 <main>
 
-<h1>Audio Language Trainer</h1><div class="versionTag">Версия 34</div>
+<h1>Audio Language Trainer</h1><div class="versionTag">Версия 36</div>
 <section>
 
 <div id="playerHome"></div>
@@ -211,6 +214,7 @@ body.playerOpen { overflow: hidden; }
   <input id="shuffleAll" type="checkbox">
   Случайный порядок во всех уроках
 </label>
+<div class="rangeRow"><label for="shuffleRange"><input id="shuffleRange" type="checkbox"> Случайный порядок в уроках с</label> <input id="rangeFrom" class="numericSetting rangeNumber" type="text" inputmode="numeric" value="1" aria-label="Первый урок"> <span>по</span> <input id="rangeTo" class="numericSetting rangeNumber" type="text" inputmode="numeric" value="20" aria-label="Последний урок"></div>
 
 </section>
 
@@ -227,7 +231,7 @@ body.playerOpen { overflow: hidden; }
 
 </main>
 <section id="playerScreen" hidden aria-label="Режим воспроизведения">
-<div class="versionTag">Версия 34</div><div class="screenHeader"><strong id="screenLesson"></strong><button class="secondary" onclick="closePlayerScreen()" aria-label="Закрыть">✕</button></div>
+<div class="versionTag">Версия 36</div><div class="screenHeader"><strong id="screenLesson"></strong><button class="secondary" onclick="closePlayerScreen()" aria-label="Закрыть">✕</button></div>
 </section>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -271,10 +275,16 @@ let position = 0;
 let step = 0;
 let signature = "";
 const allLessons = () => $("shuffleAll").checked;
+const rangeLessons = () => $("shuffleRange").checked;
+const libraryPlayback = () => allLessons() || rangeLessons();
+function lessonInRange(lesson) {
+  const match = String(lesson.name).trim().match(/^Урок\s+(\d+)$/i);
+  return !!match && Number(match[1]) >= Number($("rangeFrom").value) && Number(match[1]) <= Number($("rangeTo").value);
+}
 
 const settings = [
   "mode", "language", "phrases", "pauseFactor",
-  "afterFactor", "repeat", "speed", "loop", "shuffle", "shuffleAll", "lessonName"
+  "afterFactor", "repeat", "speed", "loop", "shuffle", "shuffleAll", "shuffleRange", "rangeFrom", "rangeTo", "lessonName"
 ];
 
 const numericRules = {pauseFactor:[0,5,1.5], afterFactor:[0,5,1], repeat:[1,10,2], speed:[0.5,1.5,0.8]};
@@ -295,6 +305,9 @@ function snapshot() {
 
 function restore(data) {
   $("shuffleAll").checked = false;
+  $("shuffleRange").checked = false;
+  $("rangeFrom").value = "1";
+  $("rangeTo").value = "20";
   $("pauseFactor").value = "1.5";
   $("afterFactor").value = "1";
   settings.forEach(id => {
@@ -312,7 +325,8 @@ function restore(data) {
 }
 
 function updateUI() {
-  if (allLessons()) $("shuffle").checked = false;
+  if (rangeLessons()) { $("shuffle").checked = false; $("shuffleAll").checked = false; }
+  else if (allLessons()) $("shuffle").checked = false;
 
   const bi = ['bi','reverse','alternate','practice'].includes($("mode").value);
   const name = $('language').selectedOptions[0]?.textContent || 'Изучаемый язык';
@@ -331,8 +345,9 @@ function updateUI() {
 settings.forEach(id => {
   $(id).addEventListener(numericRules[id] ? "change" : "input", () => {
     if (numericRules[id]) $(id).value = numericValue(id, $(id).value);
-    if (id === "shuffle" && $(id).checked) $("shuffleAll").checked = false;
-    if (id === "shuffleAll" && $(id).checked) $("shuffle").checked = false;
+    if (["shuffle", "shuffleAll", "shuffleRange"].includes(id) && $(id).checked) {
+      for (const other of ["shuffle", "shuffleAll", "shuffleRange"]) if (other !== id) $(other).checked = false;
+    }
     updateUI();
     localStorage.setItem("trainerSettings", JSON.stringify(snapshot()));
     queueSettings();
@@ -386,7 +401,7 @@ function randomLanguageGroups(pool) {
 let randomLanguagePool = [];
 
 function playbackSignature() {
-  return JSON.stringify([snapshot(), allLessons(), allLessons() ? getLessons() : null]);
+  return JSON.stringify([snapshot(), libraryPlayback(), libraryPlayback() ? getLessons() : null]);
 }
 
 function prepare() {
@@ -398,8 +413,12 @@ function prepare() {
   const repeats = Number($("repeat").value);
   const isRussian = text => /[\u0400-\u052f]/u.test(text);
   const russianOnly = mode === "ru" || (!bi && lang === "ru-RU");
-  const sources = allLessons()
-    ? getLessons().filter(lesson => (lesson.data?.language === lang || (lang === "es-ES" && lesson.data?.language === "ru-RU")))
+  if (rangeLessons() && (!["rangeFrom", "rangeTo"].every(id => /^\d+$/.test($(id).value.trim()) && Number($(id).value) >= 1) || Number($("rangeFrom").value) > Number($("rangeTo").value))) {
+    alert("Введите правильный диапазон номеров уроков: с меньшего по больший включительно.");
+    return false;
+  }
+  const sources = libraryPlayback()
+    ? getLessons().filter(lesson => (!rangeLessons() || lessonInRange(lesson)) && (lesson.data?.language === lang || (lang === "es-ES" && lesson.data?.language === "ru-RU")))
     : [{name: $("lessonName").value, data: snapshot()}];
   const result = [];
   let used = 0;
@@ -440,7 +459,7 @@ function prepare() {
     }
   }
   if (!result.length) {
-    alert(allLessons() ? "Нет сохранённых фраз для выбранного языка." : "В уроке нет фраз на выбранном языке.");
+    alert(rangeLessons() ? "В выбранном диапазоне нет сохранённых фраз для выбранного языка." : allLessons() ? "Нет сохранённых фраз для выбранного языка." : "В уроке нет фраз на выбранном языке.");
     return false;
   }
   if (mode === "practice") {
@@ -449,7 +468,7 @@ function prepare() {
   } else {
     groups = alternate ? alternateGroups(result) : result;
   }
-  if (!alternate && (allLessons() || $("shuffle").checked)) shuffleArray(groups);
+  if (!alternate && (libraryPlayback() || $("shuffle").checked)) shuffleArray(groups);
   position = 0;
   step = 0;
   remoteAdvanced = false;
@@ -469,7 +488,7 @@ async function keepScreenAwake() {
 }
 function releaseScreenLock() { const lock = wakeLock; wakeLock = null; if (lock) lock.release().catch(() => {}); }
 function openPlayerScreen() {
-  $('screenLesson').textContent = allLessons() ? 'Все уроки — случайный порядок' : ($('lessonName').value.trim() || 'Урок');
+  $('screenLesson').textContent = rangeLessons() ? 'Уроки с ' + $('rangeFrom').value + ' по ' + $('rangeTo').value + ' — случайный порядок' : allLessons() ? 'Все уроки — случайный порядок' : ($('lessonName').value.trim() || 'Урок');
   $('playerScreen').append($('playerContent'));
   $('playerScreen').hidden = false;
   document.querySelector('main').inert = true;
@@ -541,7 +560,7 @@ function speak(token) {
       step = 0;
       if ($("mode").value === "practice") groups = randomLanguageGroups(randomLanguagePool);
       else if ($("mode").value === "alternate") reshuffleAlternate();
-      else if (allLessons() || $("shuffle").checked) shuffleArray(groups);
+      else if (libraryPlayback() || $("shuffle").checked) shuffleArray(groups);
     } else {
       stopPlayback();
       position = 0;
@@ -783,7 +802,7 @@ function saveLesson() {
   const lessons = getLessons();
   const index = lessons.findIndex(x => x.name === name);
 
-  const lesson = { name, data: {...snapshot(), shuffleAll: false} };
+  const lesson = { name, data: {...snapshot(), shuffleAll: false, shuffleRange: false} };
 
   if (index >= 0) {
     if (!confirm("Заменить существующий урок?")) return;
@@ -807,8 +826,14 @@ function loadLesson() {
 
   stopPlayback();
   groups = [];
+  const rangeFrom = $("rangeFrom").value, rangeTo = $("rangeTo").value;
+  const rangeActive = rangeLessons();
   restore(lesson.data);
+  $("rangeFrom").value = rangeFrom;
+  $("rangeTo").value = rangeTo;
+  $("shuffleRange").checked = rangeActive;
   $("shuffleAll").checked = false;
+  updateUI();
   $("lessonName").value = lesson.name;
 
   localStorage.setItem("trainerSettings", JSON.stringify(snapshot()));
