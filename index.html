@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#172033">
-<title>Audio Language Trainer — v33</title>
+<title>Audio Language Trainer — v38</title>
 
 <style>
 * { box-sizing: border-box; }
@@ -113,13 +113,16 @@ button {
 }
 body.playerOpen { overflow: hidden; }
 .versionTag { text-align:center; font-size:13px; font-weight:bold; color:#526078; flex-shrink:0; margin-bottom:4px; }
+.versionRow { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:10px; margin-bottom:12px; }
+.updateButton { padding:8px 12px; font-size:13px; font-weight:bold; background:#2563eb; }
+.updateButton:disabled { opacity:.65; cursor:wait; }
 </style>
 </head>
 
 <body>
 <main>
 
-<h1>Audio Language Trainer</h1><div class="versionTag">Версия 37</div>
+<h1>Audio Language Trainer</h1><div class="versionTag versionRow"><span>Версия 38</span><button id="updateApp" type="button" class="updateButton" onclick="updateApplication()">↻ Обновить приложение</button></div>
 <section>
 
 <div id="playerHome"></div>
@@ -235,7 +238,7 @@ body.playerOpen { overflow: hidden; }
 
 </main>
 <section id="playerScreen" hidden aria-label="Режим воспроизведения">
-<div class="versionTag">Версия 37</div><div class="screenHeader"><strong id="screenLesson"></strong><button class="secondary" onclick="closePlayerScreen()" aria-label="Закрыть">✕</button></div>
+<div class="versionTag">Версия 38</div><div class="screenHeader"><strong id="screenLesson"></strong><button class="secondary" onclick="closePlayerScreen()" aria-label="Закрыть">✕</button></div>
 </section>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -545,6 +548,43 @@ function stop() {
   if (synth) synth.cancel();
   activeSpeech = null;
   $("status").textContent = "Остановлено";
+}
+
+// Reload this installation using a unique URL, without clearing local data.
+async function updateApplication() {
+  const button = $("updateApp");
+  if (button.disabled) return;
+  if (navigator.onLine === false) {
+    alert("Для обновления подключите интернет.");
+    return;
+  }
+  button.disabled = true;
+  button.textContent = "Проверка обновления…";
+  const target = new URL(window.location.href);
+  target.hash = "";
+  target.searchParams.set("_update", Date.now().toString());
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await fetch(target.href, {
+      cache: "no-store",
+      signal: controller.signal
+    });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const html = await response.text();
+    const page = new DOMParser().parseFromString(html, "text/html");
+    if (!page.querySelector(".versionTag")) throw new Error("Не найден плеер");
+    localStorage.setItem("trainerSettings", JSON.stringify(snapshot()));
+    stopPlayback();
+    button.textContent = "Загрузка…";
+    window.location.replace(target.href);
+  } catch (error) {
+    alert("Не удалось обновить приложение. Проверьте интернет и повторите попытку.");
+    button.disabled = false;
+    button.textContent = "↻ Обновить приложение";
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 function play() {
