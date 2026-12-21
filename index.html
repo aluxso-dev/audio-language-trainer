@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#172033">
-<title>Audio Language Trainer — v40</title>
+<title>Audio Language Trainer — v41</title>
 
 <style>
 * { box-sizing: border-box; }
@@ -122,7 +122,7 @@ body.playerOpen { overflow: hidden; }
 <body>
 <main>
 
-<h1>Audio Language Trainer</h1><div class="versionTag versionRow"><span>Версия 40</span><button id="updateApp" type="button" class="updateButton" onclick="updateApplication()">↻ Обновить приложение</button></div>
+<h1>Audio Language Trainer</h1><div class="versionTag versionRow"><span>Версия 41</span><button id="updateApp" type="button" class="updateButton" onclick="updateApplication()">↻ Обновить приложение</button></div>
 <section>
 
 <div id="playerHome"></div>
@@ -238,7 +238,7 @@ body.playerOpen { overflow: hidden; }
 
 </main>
 <section id="playerScreen" hidden aria-label="Режим воспроизведения">
-<div class="versionTag">Версия 40</div><div class="screenHeader"><strong id="screenLesson"></strong><button class="secondary" onclick="closePlayerScreen()" aria-label="Закрыть">✕</button></div>
+<div class="versionTag">Версия 41</div><div class="screenHeader"><strong id="screenLesson"></strong><button class="secondary" onclick="closePlayerScreen()" aria-label="Закрыть">✕</button></div>
 </section>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -774,6 +774,7 @@ function move(direction) {
     "Фраза " + (position + 1) + " из " + groups.length;
 
   if (wasPlaying) play();
+  return true;
 }
 
 // A real looping silent media track makes the page eligible for OS media commands.
@@ -805,7 +806,7 @@ function remoteCommand(action, source = action) {
     remotePreviousAt = now;
     remotePreviousSource = source;
     remoteLast = now;
-    previousButton(remoteDoubleClickWindow);
+    previousButton(remoteDoubleClickWindow, true);
     return;
   }
   if (now - remoteLast < 250) { remoteIgnored++; remoteDiagnostic(); return; }
@@ -849,7 +850,7 @@ document.addEventListener("keydown", e => {
   const action = {MediaPlayPause:"single", MediaPlay:"single", MediaPause:"single", MediaTrackPrevious:"previous", MediaTrackNext:"next"}[e.key];
   if (action) { e.preventDefault(); remoteCommand(action); }
 });
-function previous() { move(-1); playerState(); }
+function previous() { const moved = move(-1); playerState(); return moved; }
 function repeatLastPhrase() {
   if (!lastSpoken || signature !== playbackSignature()) return;
   const item = lastSpoken.item;
@@ -865,8 +866,13 @@ function repeatLastPhrase() {
   replayItem = item; replayResume = resume; playing = true; singleSpeech = remoteEnabled;
   openPlayerScreen(); playerState(); generation++; speak(generation);
 }
-function previousButton(windowMs = 320) {
-  if (previousTimer !== null) { clearTimeout(previousTimer); previousTimer = null; previous(); return; }
+function previousButton(windowMs = 320, autoPlayPrevious = false) {
+  if (previousTimer !== null) {
+    clearTimeout(previousTimer); previousTimer = null;
+    const moved = previous();
+    if (moved && autoPlayPrevious && remoteEnabled) playSingle();
+    return;
+  }
   previousTimer = setTimeout(() => { previousTimer = null; repeatLastPhrase(); }, windowMs);
 }
 function next() { move(1); playerState(); }
