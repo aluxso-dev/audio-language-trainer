@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#172033">
-<title>Audio Language Trainer — v38</title>
+<title>Audio Language Trainer — v39</title>
 
 <style>
 * { box-sizing: border-box; }
@@ -122,7 +122,7 @@ body.playerOpen { overflow: hidden; }
 <body>
 <main>
 
-<h1>Audio Language Trainer</h1><div class="versionTag versionRow"><span>Версия 38</span><button id="updateApp" type="button" class="updateButton" onclick="updateApplication()">↻ Обновить приложение</button></div>
+<h1>Audio Language Trainer</h1><div class="versionTag versionRow"><span>Версия 39</span><button id="updateApp" type="button" class="updateButton" onclick="updateApplication()">↻ Обновить приложение</button></div>
 <section>
 
 <div id="playerHome"></div>
@@ -238,7 +238,7 @@ body.playerOpen { overflow: hidden; }
 
 </main>
 <section id="playerScreen" hidden aria-label="Режим воспроизведения">
-<div class="versionTag">Версия 38</div><div class="screenHeader"><strong id="screenLesson"></strong><button class="secondary" onclick="closePlayerScreen()" aria-label="Закрыть">✕</button></div>
+<div class="versionTag">Версия 39</div><div class="screenHeader"><strong id="screenLesson"></strong><button class="secondary" onclick="closePlayerScreen()" aria-label="Закрыть">✕</button></div>
 </section>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -282,6 +282,8 @@ let position = 0;
 let step = 0;
 let signature = "";
 let lastSpoken = null, replayItem = null, replayResume = false, previousTimer = null;
+const remotePreviousDebounce = 150, remoteDoubleClickWindow = 500;
+let remotePreviousAt = -Infinity, remotePreviousSource = "";
 const allLessons = () => $("shuffleAll").checked;
 const rangeLessons = () => $("shuffleRange").checked;
 const libraryPlayback = () => allLessons() || rangeLessons();
@@ -795,11 +797,22 @@ function remoteCommand(action, source = action) {
   if (!remoteEnabled) return;
   remoteCount++; remoteEvent = source + " " + new Date().toLocaleTimeString(); remoteDiagnostic();
   const now = performance.now();
+  if (action === "previous") {
+    // A physical press may arrive through both the OS media session and keyboard.
+    const delta = now - remotePreviousAt;
+    const duplicateWindow = source === remotePreviousSource ? remotePreviousDebounce : 250;
+    if (delta < duplicateWindow) { remoteIgnored++; remoteDiagnostic(); return; }
+    remotePreviousAt = now;
+    remotePreviousSource = source;
+    remoteLast = now;
+    previousButton(remoteDoubleClickWindow);
+    return;
+  }
   if (now - remoteLast < 250) { remoteIgnored++; remoteDiagnostic(); return; }
   remoteLast = now;
-  if (action === "previous") { previous(); return; }
   if (action === "next") { next(); return; }
   if (playing) { remoteIgnored++; remoteDiagnostic(); return; }
+  clearTimeout(previousTimer); previousTimer = null;
   playSingle();
 }
 function playSingle() {
@@ -816,7 +829,7 @@ async function toggleRemote() {
   if (!groups.length || signature !== playbackSignature()) { if (!prepare()) return; }
   stop();
   remoteEnabled = true;
-  remoteEpoch++; remoteStarted = remoteRequested = remoteIgnored = remoteTick = 0; remotePhase = "готов"; remoteSpeechError = ""; remoteCount = 0; remoteSpoken = 0; remoteLast = -Infinity; remoteEvent = "Готов"; remoteError = ""; remoteDiagnostic();
+  remoteEpoch++; remoteStarted = remoteRequested = remoteIgnored = remoteTick = 0; remotePhase = "готов"; remoteSpeechError = ""; remoteCount = 0; remoteSpoken = 0; remoteLast = remotePreviousAt = -Infinity; remotePreviousSource = ""; remoteEvent = "Готов"; remoteError = ""; remoteDiagnostic();
   playerState(null);
   $("playerRemote").setAttribute("aria-pressed", "true");
   openPlayerScreen();
@@ -844,13 +857,17 @@ function repeatLastPhrase() {
   // If the original utterance or its pause is still active, advance its cursor once.
   const advanceOriginal = playing && !replayItem && groups[position]?.[step] === item;
   stop();
-  if (advanceOriginal) { step++; if (step >= groups[position].length) { step = 0; position++; } }
+  if (advanceOriginal) {
+    do { step++; } while (remoteEnabled && step < groups[position].length && groups[position][step].text === item.text && groups[position][step].lang === item.lang);
+    if (step >= groups[position].length) { step = 0; position++; }
+    if (remoteEnabled) remoteAdvanced = true;
+  }
   replayItem = item; replayResume = resume; playing = true; singleSpeech = remoteEnabled;
   openPlayerScreen(); playerState(); generation++; speak(generation);
 }
-function previousButton() {
+function previousButton(windowMs = 320) {
   if (previousTimer !== null) { clearTimeout(previousTimer); previousTimer = null; previous(); return; }
-  previousTimer = setTimeout(() => { previousTimer = null; repeatLastPhrase(); }, 320);
+  previousTimer = setTimeout(() => { previousTimer = null; repeatLastPhrase(); }, windowMs);
 }
 function next() { move(1); playerState(); }
 
