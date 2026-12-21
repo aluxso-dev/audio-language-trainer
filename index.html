@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#172033">
-<title>Audio Language Trainer — v39</title>
+<title>Audio Language Trainer — v40</title>
 
 <style>
 * { box-sizing: border-box; }
@@ -122,7 +122,7 @@ body.playerOpen { overflow: hidden; }
 <body>
 <main>
 
-<h1>Audio Language Trainer</h1><div class="versionTag versionRow"><span>Версия 39</span><button id="updateApp" type="button" class="updateButton" onclick="updateApplication()">↻ Обновить приложение</button></div>
+<h1>Audio Language Trainer</h1><div class="versionTag versionRow"><span>Версия 40</span><button id="updateApp" type="button" class="updateButton" onclick="updateApplication()">↻ Обновить приложение</button></div>
 <section>
 
 <div id="playerHome"></div>
@@ -238,7 +238,7 @@ body.playerOpen { overflow: hidden; }
 
 </main>
 <section id="playerScreen" hidden aria-label="Режим воспроизведения">
-<div class="versionTag">Версия 39</div><div class="screenHeader"><strong id="screenLesson"></strong><button class="secondary" onclick="closePlayerScreen()" aria-label="Закрыть">✕</button></div>
+<div class="versionTag">Версия 40</div><div class="screenHeader"><strong id="screenLesson"></strong><button class="secondary" onclick="closePlayerScreen()" aria-label="Закрыть">✕</button></div>
 </section>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -282,7 +282,7 @@ let position = 0;
 let step = 0;
 let signature = "";
 let lastSpoken = null, replayItem = null, replayResume = false, previousTimer = null;
-const remotePreviousDebounce = 150, remoteDoubleClickWindow = 500;
+const remotePreviousDebounce = 150, remoteDoubleClickWindow = 1000;
 let remotePreviousAt = -Infinity, remotePreviousSource = "";
 const allLessons = () => $("shuffleAll").checked;
 const rangeLessons = () => $("shuffleRange").checked;
