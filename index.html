@@ -119,7 +119,7 @@ body.playerOpen { overflow: hidden; }
 <body>
 <main>
 
-<h1>Audio Language Trainer</h1><div class="versionTag">Версия 36</div>
+<h1>Audio Language Trainer</h1><div class="versionTag">Версия 37</div>
 <section>
 
 <div id="playerHome"></div>
@@ -128,7 +128,7 @@ body.playerOpen { overflow: hidden; }
 <div id="current"><div id="currentMain">Введите текст и нажмите Play</div><div id="currentTranslation" hidden></div></div>
 
 <div class="controls" id="playerControls">
-  <button id="playerPrev" class="secondary" onclick="previous()">&#9664;&#9664;</button>
+  <button id="playerPrev" class="secondary" onclick="previousButton()">&#9664;&#9664;</button>
   <button id="playerPlay" onclick="play()">&#9654; Play</button>
   <button id="playerStop" class="secondary" onclick="stopPlayback()">&#9632; Stop</button>
   <button id="playerRemote" aria-pressed="false" class="secondary" onclick="toggleRemote()" aria-label="Управление пультом">Пульт</button>
@@ -141,12 +141,6 @@ body.playerOpen { overflow: hidden; }
 <section>
 
 <strong>Библиотека уроков</strong>
-
-<label>Название урока</label>
-<input id="lessonName" type="text" placeholder="Например: Каталанский 1">
-
-<br><br>
-<button onclick="saveLesson()">Сохранить урок</button>
 
 <label>Сохранённые уроки</label>
 <select id="library"></select>
@@ -180,10 +174,8 @@ body.playerOpen { overflow: hidden; }
   <option value="reverse">Изучаемый язык → русский</option>
   <option value="alternate">Русский и изучаемый язык поочерёдно</option>
   <option value="practice">Случайное чередование языков</option>
+  <option value="randomPair">Случайный порядок языков в паре</option>
 </select>
-
-<label>Текст урока — каждая фраза с новой строки</label>
-<textarea id="phrases" placeholder="Введите текст..."></textarea>
 
 </section>
 
@@ -229,9 +221,21 @@ body.playerOpen { overflow: hidden; }
 <div id="cloudPanel" hidden><br><div class="controls"><button onclick="syncCloud()">Синхронизировать</button><button class="secondary" onclick="logoutCloud()">Выйти</button></div></div>
 </section>
 
+<section>
+<label>Название урока</label>
+<input id="lessonName" type="text" placeholder="Например: Каталанский 1">
+
+<br><br>
+<button onclick="saveLesson()">Сохранить урок</button>
+
+<label>Текст урока — каждая фраза с новой строки</label>
+<textarea id="phrases" placeholder="Введите текст..."></textarea>
+
+</section>
+
 </main>
 <section id="playerScreen" hidden aria-label="Режим воспроизведения">
-<div class="versionTag">Версия 36</div><div class="screenHeader"><strong id="screenLesson"></strong><button class="secondary" onclick="closePlayerScreen()" aria-label="Закрыть">✕</button></div>
+<div class="versionTag">Версия 37</div><div class="screenHeader"><strong id="screenLesson"></strong><button class="secondary" onclick="closePlayerScreen()" aria-label="Закрыть">✕</button></div>
 </section>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -274,6 +278,7 @@ let groups = [];
 let position = 0;
 let step = 0;
 let signature = "";
+let lastSpoken = null, replayItem = null, replayResume = false, previousTimer = null;
 const allLessons = () => $("shuffleAll").checked;
 const rangeLessons = () => $("shuffleRange").checked;
 const libraryPlayback = () => allLessons() || rangeLessons();
@@ -328,7 +333,7 @@ function updateUI() {
   if (rangeLessons()) { $("shuffle").checked = false; $("shuffleAll").checked = false; }
   else if (allLessons()) $("shuffle").checked = false;
 
-  const bi = ['bi','reverse','alternate','practice'].includes($("mode").value);
+  const bi = ['bi','reverse','alternate','practice','randomPair'].includes($("mode").value);
   const name = $('language').selectedOptions[0]?.textContent || 'Изучаемый язык';
   const options = $('mode').options;
   options[0].textContent = 'Только ' + name.toLowerCase();
@@ -400,6 +405,14 @@ function randomLanguageGroups(pool) {
 }
 let randomLanguagePool = [];
 
+function randomizePairDirections() {
+  groups = groups.map(group => {
+    const ru = group.filter(item => item.lang === "ru-RU");
+    const foreign = group.filter(item => item.lang !== "ru-RU");
+    return Math.random() < 0.5 ? [...ru, ...foreign] : [...foreign, ...ru];
+  });
+}
+
 function playbackSignature() {
   return JSON.stringify([snapshot(), libraryPlayback(), libraryPlayback() ? getLessons() : null]);
 }
@@ -408,7 +421,8 @@ function prepare() {
   Object.keys(numericRules).forEach(id => { $(id).value = numericValue(id, $(id).value); });
   const mode = $("mode").value;
   const alternate = mode === "alternate" || mode === "practice";
-  const bi = mode === "bi" || mode === "reverse" || alternate;
+  const randomPair = mode === "randomPair";
+  const bi = mode === "bi" || mode === "reverse" || alternate || randomPair;
   const lang = $("language").value;
   const repeats = Number($("repeat").value);
   const isRussian = text => /[\u0400-\u052f]/u.test(text);
@@ -444,12 +458,12 @@ function prepare() {
     }
     for (let i = 0; i < selected.length; i += bi ? 2 : 1) {
       const group = [];
-      if (bi && mode !== "reverse") group.push({text: selected[i], lang: "ru-RU", pause: Number($("pauseFactor").value)});
+      if (bi && mode !== "reverse" && !randomPair) group.push({text: selected[i], lang: "ru-RU", pause: Number($("pauseFactor").value)});
       for (let r = 0; r < repeats; r++) {
         group.push({text: selected[i + (bi ? 1 : 0)], lang: russianOnly ? "ru-RU" : lang,
           pause: Number($(russianOnly ? "pauseFactor" : "afterFactor").value)});
       }
-      if (mode === "reverse") group.push({text: selected[i], lang: "ru-RU", pause: Number($("pauseFactor").value)});
+      if (mode === "reverse" || randomPair) group.push({text: selected[i], lang: "ru-RU", pause: Number($("pauseFactor").value)});
       if (paired) {
         const pairIndex = bi ? i : i * 2;
         const ru = lines[pairIndex], foreign = lines[pairIndex + 1];
@@ -468,10 +482,12 @@ function prepare() {
   } else {
     groups = alternate ? alternateGroups(result) : result;
   }
+  if (randomPair) randomizePairDirections();
   if (!alternate && (libraryPlayback() || $("shuffle").checked)) shuffleArray(groups);
   position = 0;
   step = 0;
   remoteAdvanced = false;
+  lastSpoken = null;
   signature = playbackSignature();
   return true;
 }
@@ -518,6 +534,8 @@ function stopPlayback() {
 }
 
 function stop() {
+  clearTimeout(previousTimer); previousTimer = null;
+  replayItem = null; replayResume = false;
   singleSpeech = false;
   playing = false;
   playerState();
@@ -554,13 +572,14 @@ function play() {
 function speak(token) {
   if (!playing || token !== generation) return;
 
-  if (position >= groups.length) {
+  if (!replayItem && position >= groups.length) {
     if ($("loop").checked) {
       position = 0;
       step = 0;
       if ($("mode").value === "practice") groups = randomLanguageGroups(randomLanguagePool);
       else if ($("mode").value === "alternate") reshuffleAlternate();
       else if (libraryPlayback() || $("shuffle").checked) shuffleArray(groups);
+      if ($("mode").value === "randomPair") randomizePairDirections();
     } else {
       stopPlayback();
       position = 0;
@@ -570,7 +589,7 @@ function speak(token) {
     }
   }
 
-  const item = groups[position][step];
+  const item = replayItem || groups[position][step];
 
   showPhrase(item);
 
@@ -603,10 +622,16 @@ function speak(token) {
 
   let startedAt = null;
   let requestedAt = null;
-  speech.onstart = () => { startedAt = performance.now(); if (singleSpeech) { remoteStarted++; remotePhase = "onstart"; remoteDiagnostic(); } };
+  speech.onstart = () => { if (token !== generation || activeSpeech !== speech) return; lastSpoken = {item, position, step}; startedAt = performance.now(); if (singleSpeech) { remoteStarted++; remotePhase = "onstart"; remoteDiagnostic(); } };
   speech.onend = event => {
     if (!playing || token !== generation || activeSpeech !== speech) return;
     activeSpeech = null;
+    if (replayItem) {
+      const resume = replayResume; replayItem = null; replayResume = false;
+      if (resume) { timer = setTimeout(() => speak(token), Math.max(0, (performance.now() - (startedAt ?? requestedAt ?? performance.now())) * item.pause)); }
+      else { playing = false; singleSpeech = false; playerState(); if (remoteEnabled) { $("status").textContent = "Ожидание команды пульта"; maintainRemote(true); } else { releaseScreenLock(); $("status").textContent = "Повтор завершён"; } }
+      return;
+    }
     if (singleSpeech) {
       // Advance one spoken item, skipping configured identical repeats.
       do { step++; } while (step < groups[position].length && groups[position][step].text === item.text && groups[position][step].lang === item.lang);
@@ -772,6 +797,21 @@ document.addEventListener("keydown", e => {
   if (action) { e.preventDefault(); remoteCommand(action); }
 });
 function previous() { move(-1); playerState(); }
+function repeatLastPhrase() {
+  if (!lastSpoken || signature !== playbackSignature()) return;
+  const item = lastSpoken.item;
+  const resume = playing && !remoteEnabled;
+  // If the original utterance or its pause is still active, advance its cursor once.
+  const advanceOriginal = playing && !replayItem && groups[position]?.[step] === item;
+  stop();
+  if (advanceOriginal) { step++; if (step >= groups[position].length) { step = 0; position++; } }
+  replayItem = item; replayResume = resume; playing = true; singleSpeech = remoteEnabled;
+  openPlayerScreen(); playerState(); generation++; speak(generation);
+}
+function previousButton() {
+  if (previousTimer !== null) { clearTimeout(previousTimer); previousTimer = null; previous(); return; }
+  previousTimer = setTimeout(() => { previousTimer = null; repeatLastPhrase(); }, 320);
+}
 function next() { move(1); playerState(); }
 
 function getLessons() {
